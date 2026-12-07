@@ -240,6 +240,7 @@ const { policyConfig } = applyPolicyOverrides(rawPolicyConfig, {
 - **页面汇率只走一个入口**：`readFxRateFromForm` 按"输入框 → `state.fxConfig`（`fx-defaults.json`）→ 内置兜底"取值；引擎侧缺汇率或汇率为 0/负数/NaN 时该段不计入合计并告警（`displayMonthly: null`），不再静默按 1:1 折算。
 - **政策边界切分仅保留为 legacy 对照**：`splitSegmentByPolicyEffectiveYears` / `partitionSegmentsByPolicyBoundaries` 已实现，`calculatePensionPlan` 的 `autoSplitByPolicy` 默认 **false**。legacy 路径仍会切分，而策略按段独立累计工资增长与记账复利，切分等同截断连续缴费史——同一段 2020-2030 上海经历，切分后月领从 4,656.75 降到 3,806.57（−18%）。账本模式按年累计、逐年在账本内取参数，已忽略这个开关；页面在 ledger 模式下隐藏该开关，避免无效控件。两层默认值刻意不同：底层 `partitionSegmentsByPolicyBoundaries` 的 `autoSplitByPolicy` 默认 **true**（它的存在意义就是切分），需要只归一化时显式传 `false`；上层测算入口默认 **false**。
 - **SG 混档取缴费月数最多档位**：同一账本混用 BRS/FRS/ERS 时取缴费月数最多的 `primaryProfileKey`，月数打平按 `profileKey` 字典序，并产生 `SG_TIER_CONFLICT` 告警；金额只按选定档位封顶，不跨档相加。
+- **美国长工龄按 top-35**：US 账本计入超过 35 年时，模型按收入最高的 35 年计算 AIME；页面命中时显示“美国长工龄说明”，提示金额可能低于全期平均的旧口径，这是 SSA 规则而非漏算。
 - **`JP_TOKYO_KOSEI_2026` 与全国版参数相同**：厚生年金全国统一费率与上限，两者目前仅地区标签不同。
 - **删除分段为两段式确认 + 可撤销**：第一次点「删除」只把按钮变成「确认删除？」（深红态，4 秒后自动复原），再点才真正删除；删除后列表上方出现撤销条（`#segmentUndoBox`），点「撤销删除」按原索引插回。切换方案时不显示撤销条。未用 `window.confirm`——它在自动化/无头环境会被直接 dismiss，点击静默失效且无法验证。
 - **`SG-IN` 协定规则存在但界面不可达**：缺 `IN_*_2026` 规则档案与 INR 汇率，只能靠引擎侧手写调用触发；已登记到 PRD Roadmap 第 9 项。

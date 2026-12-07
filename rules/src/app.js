@@ -926,6 +926,25 @@ function renderThresholdBasis(items) {
     : "";
 }
 
+/** 美国长工龄说明：只在命中 US 账本且计入年限 >35 年时出现。 */
+function renderLongCareerNote(items) {
+  const box = document.getElementById("longCareerNote");
+  if (!box) return;
+
+  const usLong = items.filter(
+    (item) => item.country === "US" && item.ledgerKey && Number(item.years) > 35
+  );
+  if (usLong.length === 0) {
+    box.hidden = true;
+    box.textContent = "";
+    return;
+  }
+
+  const maxYears = Math.max(...usLong.map((item) => Number(item.years)));
+  box.hidden = false;
+  box.textContent = `美国长工龄说明：本方案美国账本计入 ${maxYears} 年，超过 OASDI 计算 AIME 的 35 年上限。模型按收入最高的 35 年计算，超过 35 年的低收入年份不计入；因此结果可能低于“全部年份平均”的旧口径，这是 SSA 规则，不是漏算。`;
+}
+
 /** 已应用的政策情景覆盖提示（没有覆盖时返回空串） */
 function buildOverrideNoticeHtml() {
   const report = state.lastOverrideReport;
@@ -1226,6 +1245,7 @@ function recalculate() {
   }).join("");
 
   renderThresholdBasis(result.items);
+  renderLongCareerNote(result.items);
 
   // 账本模式下一个制度/城市只有一行，政策切分不再改变金额；旧逐段模式仍需提示序号错位
   const splitNote = document.getElementById("splitNote");
