@@ -45,7 +45,8 @@
         "maxBase": 37731,
         "personalAccountRate": 0.08,
         "accountInterestRate": 0.03,
-        "accrualPerYear": 0.01
+        "accrualPerYear": 0.01,
+        "minQualifyingYears": 15
       },
       "note": "接入 2026.7 上海基数上下限 7,546–37,731 元与计发基数参考 12,577 元；记账利率 3% 为估算假设。"
     },
@@ -65,7 +66,8 @@
         "maxBase": 36348,
         "personalAccountRate": 0.08,
         "accountInterestRate": 0.03,
-        "accrualPerYear": 0.01
+        "accrualPerYear": 0.01,
+        "minQualifyingYears": 15
       },
       "note": "接入 2026.7 北京基数上下限 7,270–36,348 元与计发基数参考 12,049 元；记账利率 3% 为估算假设。"
     },
@@ -85,7 +87,8 @@
         "maxBase": 27603,
         "personalAccountRate": 0.08,
         "accountInterestRate": 0.03,
-        "accrualPerYear": 0.01
+        "accrualPerYear": 0.01,
+        "minQualifyingYears": 15
       },
       "note": "接入 2026 广东计发基数 9,493 元与 2026.7 起基数下限 5,521 元、上限 27,603 元；记账利率 3% 为估算假设。"
     },
@@ -105,7 +108,8 @@
         "maxBase": 27603,
         "personalAccountRate": 0.08,
         "accountInterestRate": 0.03,
-        "accrualPerYear": 0.01
+        "accrualPerYear": 0.01,
+        "minQualifyingYears": 15
       },
       "note": "接入 2026 深圳计发基数 11,293 元与 2026.7 起基数下限 5,521 元、上限 27,603 元；记账利率 3% 为估算假设。"
     },

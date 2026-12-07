@@ -198,6 +198,7 @@ export function buildLedgers(segments = [], policyConfig, options = {}) {
         currency: resolved.profile?.currency ?? currency,
         monthlyEarnings,
         months: MONTHS_PER_YEAR,
+        wageGrowthRate: growthRate,
         paramProfileKey: resolved.key,
         sourceSegmentId: segmentId
       });
@@ -272,6 +273,7 @@ export function buildLedgers(segments = [], policyConfig, options = {}) {
       rawMonths,
       monthlyEarnings: weightedMonthly,
       annualEarnings,
+      wageGrowthRate: dominant.wageGrowthRate,
       paramProfileKey: dominant.paramProfileKey,
       entries: bucket.entries.map((entry) => ({ ...entry })),
       sourceSegmentIds,
@@ -357,6 +359,7 @@ export function buildLedgers(segments = [], policyConfig, options = {}) {
       lastYear: ledger.years[ledger.years.length - 1]?.year ?? null,
       totalMonths,
       totalYears: round2(totalMonths / MONTHS_PER_YEAR),
+      wageGrowthRate: ledger.years[0]?.wageGrowthRate ?? 0,
       qualifyingYears: ledger.years.filter((record) => record.months > 0).length,
       primaryProfileKey,
       sourceSegmentIds,

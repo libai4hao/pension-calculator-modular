@@ -1,5 +1,7 @@
 import { resolvePolicyProfile, checkYearCoverage, detectTimelineIssues, partitionSegmentsByPolicyBoundaries, resolveLaborStartAge } from "./policy-resolver.js";
 import { runStrategy } from "./strategies.js";
+import { buildLedgers } from "./ledger.js";
+import { isLedgerStrategySupported, runLedgerStrategy } from "./ledger-strategies.js";
 import { evaluateTotalization } from "./totalization.js";
 
 /**
@@ -101,8 +103,13 @@ export function calculatePensionPlan({
   ratesToCNY,
   autoSplitByPolicy = false,
   currentYear = null,
-  laborStartAge = null
+  laborStartAge = null,
+  engineMode = "legacy"
 }) {
+  if (engineMode !== "legacy" && engineMode !== "ledger") {
+    throw new TypeError(`未知的 engineMode: ${engineMode}（可选 legacy / ledger）`);
+  }
+
   const profiles = policyConfig.profiles || {};
   const divisorMap = policyConfig.divisorByRetireAge || {};
   // 汇率先归一：非法值（0 / 负数 / NaN / 字符串垃圾）视为未提供，避免静默按 1:1 折算
@@ -116,6 +123,22 @@ export function calculatePensionPlan({
   const hasCurrentYear =
     currentYear !== null && currentYear !== undefined && currentYear !== "" && Number.isInteger(numericCurrentYear);
   const birthYear = hasCurrentYear && Number.isFinite(numericCurrentAge) ? numericCurrentYear - numericCurrentAge : null;
+
+  if (engineMode === "ledger") {
+    return calculatePensionPlanWithLedgers({
+      workingSegments,
+      policyConfig,
+      profiles,
+      divisorMap,
+      effectiveRates,
+      displayCurrency,
+      retireAge,
+      currentAge,
+      inflationRatePercent,
+      laborStartAge,
+      birthYear
+    });
+  }
 
   let totalYearsSum = 0;
   let totalDisplayMonthly = 0;
@@ -244,6 +267,282 @@ export function calculatePensionPlan({
     totalization,
     birthYear,
     laborStartAgeIssues
+  };
+}
+
+/**
+ * 账本模式（D1 阶段二，PR2）：每个账本只算一次。
+ * CN/US 走 `ledger-strategies.js`；尚未迁移的制度回退到 legacy 逐段策略，
+ * 这样默认方案（CN + SG + DE）在 ledger 模式下仍可运行，金额也与 legacy 一致。
+ */
+export function calculatePensionPlanWithLedgers({
+  workingSegments = [],
+  policyConfig,
+  profiles = policyConfig?.profiles ?? {},
+  divisorMap = policyConfig?.divisorByRetireAge ?? {},
+  effectiveRates = {},
+  displayCurrency,
+  retireAge,
+  currentAge,
+  inflationRatePercent,
+  laborStartAge = null,
+  birthYear = null
+} = {}) {
+  const buildResult = buildLedgers(workingSegments, policyConfig);
+  const warnings = buildResult.warnings.map((warning) => warning.message);
+  const ledgerWarnings = [...buildResult.warnings];
+
+  const segmentById = new Map();
+  const segmentIndexById = new Map();
+  for (const [segmentIndex, segment] of workingSegments.entries()) {
+    if (segment?.sourceSegmentId !== null && segment?.sourceSegmentId !== undefined) {
+      segmentById.set(segment.sourceSegmentId, segment);
+      segmentIndexById.set(segment.sourceSegmentId, segmentIndex + 1);
+    }
+  }
+
+  const items = [];
+  const ledgerQualifications = [];
+  let totalYearsSum = 0;
+  let totalDisplayMonthly = 0;
+  let index = 0;
+
+  const convert = (amount, currency, label) => {
+    if (currency === displayCurrency) return amount;
+    const missingCurrency = !readRate(currency, effectiveRates)
+      ? currency
+      : !readRate(displayCurrency, effectiveRates)
+        ? displayCurrency
+        : null;
+    if (missingCurrency) {
+      warnings.push(`${label}：缺少 ${missingCurrency} 币种汇率，该账本未计入合计（原币金额 ${amount.toFixed(2)} ${currency}）。`);
+      return null;
+    }
+    return convertCurrency(amount, currency, displayCurrency, effectiveRates);
+  };
+
+  for (const ledger of buildResult.ledgers) {
+    for (const warning of ledger.warnings) {
+      ledgerWarnings.push({ ...warning, ledgerKey: ledger.key });
+      warnings.push(`${ledger.regionLabel ?? ledger.key}：${warning.message}`);
+    }
+
+    const primaryProfile = profiles[ledger.primaryProfileKey] ?? {};
+
+    if (isLedgerStrategySupported(ledger.schemeId)) {
+      const result = runLedgerStrategy(ledger.schemeId, ledger, {
+        retireAge,
+        divisorMap,
+        profiles
+      });
+      index += 1;
+
+      const nativeCurrency = ledger.currency ?? primaryProfile.currency ?? "CNY";
+      const convertedMonthly = convert(result.monthly, nativeCurrency, `账本 ${ledger.regionLabel ?? ledger.key}`);
+      const firstSegment = segmentById.get(ledger.sourceSegmentIds?.[0]);
+      const labor = resolveLaborStartAge(
+        firstSegment ?? { profileKey: ledger.primaryProfileKey },
+        policyConfig,
+        { planLaborStartAge: laborStartAge }
+      );
+      const laborStartYear = birthYear === null ? null : birthYear + labor.laborStartAge;
+
+      items.push({
+        index,
+        profileKey: ledger.primaryProfileKey,
+        ledgerKey: ledger.key,
+        sourceSegmentId: ledger.sourceSegmentIds?.[0] ?? null,
+        sourceSegmentIds: [...(ledger.sourceSegmentIds ?? [])],
+        splitFromPolicyYear: null,
+        startYear: ledger.careerStartYear,
+        endYear: ledger.lastYear,
+        country: ledger.country,
+        region: ledger.regionLabel ?? primaryProfile.region ?? "未知地区",
+        regionGroup: ledger.regionGroup,
+        policyLabel: primaryProfile.label ?? ledger.primaryProfileKey,
+        currency: nativeCurrency,
+        years: result.years,
+        nativeMonthly: result.monthly,
+        displayMonthly: convertedMonthly,
+        appliedOverrides: Array.isArray(ledger.appliedOverrides)
+          ? ledger.appliedOverrides.map((entry) => ({ ...entry, fields: [...(entry?.fields || [])] }))
+          : [],
+        laborStartAge: labor.laborStartAge,
+        laborStartAgeSource: labor.source,
+        laborStartYear,
+        diagnostics: result.diagnostics ?? [],
+        qualification: result.qualification ?? null
+      });
+
+      totalYearsSum += result.years;
+      if (convertedMonthly !== null) totalDisplayMonthly += convertedMonthly;
+
+      ledgerQualifications.push({
+        ledgerKey: ledger.key,
+        country: ledger.country,
+        regionGroup: ledger.regionGroup,
+        regionLabel: ledger.regionLabel,
+        currency: nativeCurrency,
+        years: result.years,
+        minYears: result.qualification?.minYears ?? null,
+        qualified: result.qualification?.qualified ?? null,
+        nativeMonthly: result.monthly,
+        displayMonthly: convertedMonthly,
+        supported: true
+      });
+      continue;
+    }
+
+    // 未迁移制度：按来源分段回退到 legacy，保证金额与旧路径一致。
+    let fallbackYears = 0;
+    let fallbackNativeMonthly = 0;
+    let fallbackDisplayMonthly = 0;
+    let fallbackConvertedAll = true;
+    for (const segmentId of ledger.sourceSegmentIds ?? []) {
+      const segment = segmentById.get(segmentId);
+      if (!segment) continue;
+
+      const profile = resolvePolicyProfile(segment.profileKey, profiles);
+      index += 1;
+      const originalIndex = segmentIndexById.get(segmentId) ?? index;
+      const result = profile
+        ? runStrategy(profile.strategyId, segment, profile, { retireAge, divisorMap })
+        : { years: 0, monthly: 0 };
+      const nativeCurrency = profile ? profile.currency : "CNY";
+      const convertedMonthly = convert(result.monthly, nativeCurrency, `第 ${originalIndex} 段`);
+      const labor = resolveLaborStartAge(segment, policyConfig, { planLaborStartAge: laborStartAge });
+      const laborStartYear = birthYear === null ? null : birthYear + labor.laborStartAge;
+
+      items.push({
+        index,
+        profileKey: segment.profileKey,
+        ledgerKey: ledger.key,
+        sourceSegmentId: segment.sourceSegmentId ?? null,
+        sourceSegmentIds: [segment.sourceSegmentId].filter((value) => value !== null && value !== undefined),
+        splitFromPolicyYear: segment.splitFromPolicyYear ?? null,
+        startYear: segment.startYear,
+        endYear: segment.endYear,
+        country: profile ? profile.country : null,
+        region: profile ? profile.region : "未知地区",
+        regionGroup: ledger.regionGroup,
+        policyLabel: profile ? profile.label : segment.profileKey,
+        currency: nativeCurrency,
+        years: result.years,
+        nativeMonthly: result.monthly,
+        displayMonthly: convertedMonthly,
+        appliedOverrides: Array.isArray(profile?.appliedOverrides)
+          ? profile.appliedOverrides.map((entry) => ({ ...entry, fields: [...(entry?.fields || [])] }))
+          : [],
+        laborStartAge: labor.laborStartAge,
+        laborStartAgeSource: labor.source,
+        laborStartYear,
+        diagnostics: [],
+        qualification: null
+      });
+
+      fallbackYears += result.years;
+      fallbackNativeMonthly += result.monthly;
+      if (convertedMonthly === null) {
+        fallbackConvertedAll = false;
+      } else {
+        fallbackDisplayMonthly += convertedMonthly;
+      }
+      totalYearsSum += result.years;
+      if (convertedMonthly !== null) totalDisplayMonthly += convertedMonthly;
+    }
+
+    ledgerQualifications.push({
+      ledgerKey: ledger.key,
+      country: ledger.country,
+      regionGroup: ledger.regionGroup,
+      regionLabel: ledger.regionLabel,
+      currency: ledger.currency,
+      years: fallbackYears,
+      minYears: null,
+      qualified: null,
+      nativeMonthly: fallbackNativeMonthly,
+      displayMonthly: fallbackConvertedAll ? fallbackDisplayMonthly : null,
+      supported: false
+    });
+  }
+
+  // 劳动起始年校验：账本模式下仍按原始分段逐条检查，避免多段账本只校验首段。
+  const laborStartAgeIssues = [];
+  const laborBoundaryWarnedProfiles = new Set();
+  for (const [segmentIndex, segment] of workingSegments.entries()) {
+    const labor = resolveLaborStartAge(segment, policyConfig, { planLaborStartAge: laborStartAge });
+    const laborStartYear = birthYear === null ? null : birthYear + labor.laborStartAge;
+    const startsBeforeLaborAge =
+      laborStartYear !== null && Number.isFinite(Number(segment.startYear)) && Number(segment.startYear) < laborStartYear;
+
+    const retireYear = birthYear === null ? null : birthYear + (Number(retireAge) || 60);
+    if (
+      laborStartYear !== null &&
+      retireYear !== null &&
+      laborStartYear >= retireYear &&
+      !laborBoundaryWarnedProfiles.has(segment.profileKey)
+    ) {
+      laborBoundaryWarnedProfiles.add(segment.profileKey);
+      warnings.push(
+        `规则自检：${segment.profileKey} 的劳动起始年龄 ${labor.laborStartAge} 岁不早于退休年龄 ${Number(retireAge) || 60} 岁（起算年 ${laborStartYear} ≥ 退休年 ${retireYear}），缴费窗口为空，请检查规则配置。`
+      );
+    }
+
+    if (startsBeforeLaborAge) {
+      const message = `第 ${segmentIndex + 1} 段：起始年 ${segment.startYear} 早于该国劳动起始年 ${laborStartYear}（出生年 ${birthYear} + 劳动起始年龄 ${labor.laborStartAge}），年限仍按原区间计入，未做裁剪。`;
+      warnings.push(message);
+      laborStartAgeIssues.push({
+        index: segmentIndex + 1,
+        sourceSegmentId: segment.sourceSegmentId ?? null,
+        profileKey: segment.profileKey,
+        laborStartAge: labor.laborStartAge,
+        laborStartAgeSource: labor.source,
+        laborStartYear,
+        startYear: Number(segment.startYear),
+        message
+      });
+    }
+  }
+
+  // CN 按城市分账的边界提示：国家汇总年限不能当作任一城市的门槛结论。
+  const cnLedgers = ledgerQualifications.filter((entry) => entry.country === "CN" && entry.supported);
+  if (cnLedgers.length > 1) {
+    const totalCnYears = Math.round(cnLedgers.reduce((sum, entry) => sum + entry.years, 0) * 100) / 100;
+    const minYears = cnLedgers.find((entry) => Number.isFinite(entry.minYears))?.minYears ?? 15;
+    warnings.push(
+      `CN 按城市分账：${cnLedgers.map((entry) => `${entry.regionLabel} ${entry.years} 年`).join("、")}；全国合计 ${totalCnYears} 年不代表任一城市达到单城门槛（${minYears} 年），跨城不合并、不互认。`
+    );
+  }
+  for (const entry of cnLedgers) {
+    if (entry.qualified === false) {
+      warnings.push(
+        `CN 账本（${entry.regionLabel}）：账本 ${entry.years} 年，未达单城 ${entry.minYears} 年门槛；金额仍按公式给出，资格结论以逐城为准。`
+      );
+    }
+  }
+
+  const totalYears = countUnionYears(workingSegments);
+  const yearsToRetire = Math.max(0, (Number(retireAge) || 60) - (Number(currentAge) || 35));
+  const inflation = (Number(inflationRatePercent) || 0) / 100;
+  const presentValueMonthly = totalDisplayMonthly / Math.pow(1 + inflation, yearsToRetire);
+
+  return {
+    items,
+    workingSegments,
+    totalYears,
+    totalYearsSum,
+    totalDisplayMonthly,
+    presentValueMonthly,
+    yearsToRetire,
+    displayCurrency,
+    warnings,
+    timelineIssues: detectTimelineIssues(workingSegments),
+    totalization: evaluateTotalization(items),
+    birthYear,
+    laborStartAgeIssues,
+    engineMode: "ledger",
+    ledgerQualifications,
+    ledgerWarnings
   };
 }
 

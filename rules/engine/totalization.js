@@ -199,6 +199,35 @@ export function evaluateTotalization(items = []) {
   const evaluations = [];
   const notices = [];
 
+  // 账本模式下 items 带 ledgerKey：单国评估按账本各判一次（CN 城市各自判门槛）；
+  // legacy items 没有 ledgerKey，仍按国家聚合，保持旧输出不变。
+  const evaluationUnits = [];
+  const unitMap = new Map();
+  const hasLedgerItems = (Array.isArray(items) ? items : []).some((item) => item?.ledgerKey);
+  for (const item of Array.isArray(items) ? items : []) {
+    if (!item?.country) continue;
+    const key = hasLedgerItems ? item.ledgerKey ?? `country:${item.country}` : `country:${item.country}`;
+    let unit = unitMap.get(key);
+    if (!unit) {
+      unit = {
+        key,
+        ledgerKey: item.ledgerKey ?? null,
+        country: item.country,
+        regionGroup: item.regionGroup ?? null,
+        regionLabel: item.region ?? null,
+        basis: item.qualification?.basis ?? null,
+        minYears: item.qualification?.minYears ?? null,
+        years: 0
+      };
+      unitMap.set(key, unit);
+      evaluationUnits.push(unit);
+    }
+    unit.years += Number(item.years) || 0;
+    if (unit.minYears === null && item.qualification?.minYears !== null && item.qualification?.minYears !== undefined) {
+      unit.minYears = item.qualification.minYears;
+    }
+  }
+
   // 单一聚合源：先把协定级合并资格算一次，单国评估与协定卡片都只读这份结果。
   // 之前两处各自判定（单国用 standaloneMinYears、协定用 combinedMinYears），
   // 同一方案会在网格里显示"已合并达标"、在协定卡片里显示"未达门槛"。
@@ -211,21 +240,22 @@ export function evaluateTotalization(items = []) {
   }
   const agreementById = new Map(matches.map((m) => [m.agreementId, m]));
 
-  for (const country of countriesPresent) {
-    const ownYears = yearsByCountry[country] || 0;
+  for (const unit of evaluationUnits) {
+    const country = unit.country;
+    const ownYears = unit.years;
     const matched = findAgreementsForCountry(country, countriesPresent);
     const totalizationMatches = matched.filter((m) => m.agreement.mode === "totalization");
     const exemptionMatches = matched.filter((m) => m.agreement.mode === "exemption_only");
     const noTotalizationMatches = matched.filter((m) => m.agreement.mode === "no_totalization");
 
     let rule = null;
-    let standaloneMin = DEFAULT_STANDALONE_MIN_YEARS;
+    let standaloneMin = Number(unit.minYears ?? DEFAULT_STANDALONE_MIN_YEARS);
     let minOwnForTotalization = DEFAULT_MIN_OWN_YEARS;
     let partnerYears = 0;
 
     if (totalizationMatches.length > 0) {
       rule = totalizationMatches[0].agreement;
-      standaloneMin = Number(rule.standaloneMinYears?.[country] ?? DEFAULT_STANDALONE_MIN_YEARS);
+      standaloneMin = Number(unit.minYears ?? rule.standaloneMinYears?.[country] ?? DEFAULT_STANDALONE_MIN_YEARS);
       minOwnForTotalization = Number(rule.minYearsPerCountry?.[country] ?? DEFAULT_MIN_OWN_YEARS);
       partnerYears = totalizationMatches.reduce(
         (sum, m) => sum + (yearsByCountry[m.partner] || 0),
@@ -252,6 +282,14 @@ export function evaluateTotalization(items = []) {
     evaluations.push({
       country,
       ownYears,
+      ...(unit.ledgerKey
+        ? {
+            ledgerKey: unit.ledgerKey,
+            regionGroup: unit.regionGroup,
+            regionLabel: unit.regionLabel,
+            basis: unit.basis
+          }
+        : {}),
       partnerYears,
       combinedYears,
       standaloneMinYears: standaloneMin,
@@ -276,36 +314,40 @@ export function evaluateTotalization(items = []) {
             : null
     });
 
+    const noticePrefix = unit.ledgerKey && unit.regionLabel
+      ? `【${country}】（${unit.regionLabel}账本）`
+      : `【${country}】`;
+
     if (standaloneQualified) {
       notices.push(
-        `【${country}】累计参保 ${ownYears} 年，已达到独立申请最低门槛（${standaloneMin} 年），可按本国记录独立核算待遇。`
+        `${noticePrefix}累计参保 ${ownYears} 年，已达到独立申请最低门槛（${standaloneMin} 年），可按本国记录独立核算待遇。`
       );
     } else if (canTotalize) {
       notices.push(
-        `【${country}】本国参保 ${ownYears} 年未达独立门槛（${standaloneMin} 年），但满足 ${rule.name} 合并条件（本国 ≥ ${minOwnForTotalization} 年且合并协定年限 ${combinedYears} 年 ≥ ${combinedMinYears} 年），可合并认定资格并按本国参保段计发对应待遇。`
+        `${noticePrefix}本国参保 ${ownYears} 年未达独立门槛（${standaloneMin} 年），但满足 ${rule.name} 合并条件（本国 ≥ ${minOwnForTotalization} 年且合并协定年限 ${combinedYears} 年 ≥ ${combinedMinYears} 年），可合并认定资格并按本国参保段计发对应待遇。`
       );
     } else if (rule) {
       notices.push(
-        `【${country}】本国参保 ${ownYears} 年、合并协定年限 ${combinedYears} 年，暂未满足独立门槛（${standaloneMin} 年）或协定合并条件（本国需 ≥ ${minOwnForTotalization} 年且合并 ≥ ${combinedMinYears} 年）。`
+        `${noticePrefix}本国参保 ${ownYears} 年、合并协定年限 ${combinedYears} 年，暂未满足独立门槛（${standaloneMin} 年）或协定合并条件（本国需 ≥ ${minOwnForTotalization} 年且合并 ≥ ${combinedMinYears} 年）。`
       );
     } else if (exemptionMatches.length > 0) {
       const ag = exemptionMatches[0].agreement;
       notices.push(
-        `【${country}】累计参保 ${ownYears} 年（默认参考独立门槛 ${standaloneMin} 年）；已匹配${ag.name}，${ag.note}`
+        `${noticePrefix}累计参保 ${ownYears} 年（默认参考独立门槛 ${standaloneMin} 年）；已匹配${ag.name}，${ag.note}`
       );
     } else if (noTotalizationMatches.length > 0) {
       const ag = noTotalizationMatches[0].agreement;
       notices.push(
-        `【${country}】累计参保 ${ownYears} 年（默认参考独立门槛 ${standaloneMin} 年）；${ag.note}`
+        `${noticePrefix}累计参保 ${ownYears} 年（默认参考独立门槛 ${standaloneMin} 年）；${ag.note}`
       );
     } else {
       notices.push(
-        `【${country}】累计参保 ${ownYears} 年（默认参考独立门槛 ${standaloneMin} 年），当前未匹配已配置双边协定。`
+        `${noticePrefix}累计参保 ${ownYears} 年（默认参考独立门槛 ${standaloneMin} 年），当前未匹配已配置双边协定。`
       );
     }
   }
 
-  const qualifiedCountries = evaluations.filter((e) => e.qualified).map((e) => e.country);
+  const qualifiedCountries = [...new Set(evaluations.filter((e) => e.qualified).map((e) => e.country))];
   if (qualifiedCountries.length >= 2) {
     notices.push(
       `双边/多边待遇提示：已在 ${qualifiedCountries.join("、")} 满足领取资格，各国通常按本国参保记录分别计发待遇，不会将年限转移至单一国家合并发放。`

@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 
 理由不是风格偏好，而是兼容性：`bun test` 能直接跑 `node:test` 风格的测试文件，反过来不行——`import { expect } from "bun:test"` 会让 `node --test` 直接报模块解析失败。仓库卖点是"引擎不绑定运行时"，CI 又刻意保留 `test-node` 与 `test-bun` 两个 job，一旦引入 `expect`，跨运行时验证就断了。
 
-当前 12 个测试文件全部符合此约定（`node:test` 12 次、`node:assert/strict` 12 次、`expect(` 0 次），新增用例请勿破坏。
+当前 13 个测试文件全部符合此约定（`node:test` 13 次、`node:assert/strict` 13 次、`expect(` 0 次），新增用例请勿破坏。
 
 **导入路径**：引擎在 `rules/engine/`，测试在 `rules/tests/`，因此一律写 `../engine/<module>.js`。文档或报告里出现的 `src/engine/`、`src/app.js`、`tests/` 都是旧路径，不是真实位置。
 
@@ -196,7 +196,7 @@ node --test --experimental-test-coverage
 bun test --coverage rules/tests
 ```
 
-当前基线：**236 条用例 / 12 个文件，Node 与 Bun 双跑全绿**；Node 覆盖率 行 99.77% / 分支 90.54% / 函数 99.02%，`rules/src/app.js` 因不加载 DOM 不在统计内。
+当前基线：**250 条用例 / 13 个文件，Node 与 Bun 双跑全绿**；Node 覆盖率 行 99.78% / 分支 88.70% / 函数 98.79%，`rules/src/app.js` 因不加载 DOM 不在统计内。
 
 CI 三个 job（`.github/workflows/test.yml`）：`verify-config` 校验规则 JSON 可解析并守卫测试文件数量、`test-node`、`test-bun`。工作流级配置了 `permissions: contents: read`（只读）、`concurrency` + `cancel-in-progress`（同分支连续推送时取消旧运行），每个 job 有 5–10 分钟超时；`bun-version` 钉在本地验证过的 `1.4.4`，升级时需同步改工作流与本节基线。无 `package.json`，故没有 `npm test` 之类的脚本别名可用。
 
