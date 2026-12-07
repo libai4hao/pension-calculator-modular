@@ -58,7 +58,7 @@ test("对比报告生成：应包含 schema、diff 与各方案完整 metrics、
   assert.equal(report.activePlanKey, "B");
   assert.equal(report.diff.sameDisplayCurrency, true);
   assert.equal(report.plans.A.name, "方案 A（纯国内）");
-  assert.equal(report.plans.A.engineMode, "legacy");
+  assert.equal(report.plans.A.engineMode, "ledger");
   assert.equal(report.plans.B.segments.length, 2);
   assert.equal(report.plans.A.metrics.totalYears, 7);
   assert.equal(report.plans.B.metrics.totalYears, 11);

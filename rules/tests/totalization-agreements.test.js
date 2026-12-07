@@ -1,10 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { calculatePensionPlan } from "../engine/calculator.js";
+import { calculatePensionPlan as calculatePlanCore } from "../engine/calculator.js";
 import { evaluateTotalization, BILATERAL_AGREEMENTS } from "../engine/totalization.js";
 
-import { policyConfig, fxConfig, assertUnchanged, runPlan, round2 } from "./helpers/fixtures.js";
+import { policyConfig, fxConfig, assertUnchanged, runPlan as runPlanCore, round2 } from "./helpers/fixtures.js";
+
+// 本文件按 legacy 的逐段 items 与切分行为构造多国断言；显式固定 legacy。
+const calculatePensionPlan = (input) => calculatePlanCore({ ...input, engineMode: "legacy" });
+const runPlan = (segments, overrides = {}) => runPlanCore(segments, { engineMode: "legacy", ...overrides });
 
 
 

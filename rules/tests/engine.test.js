@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { checkYearCoverage, resolvePolicyProfile } from "../engine/policy-resolver.js";
 import { STRATEGIES, runStrategy } from "../engine/strategies.js";
 import {
-  calculatePensionPlan,
+  calculatePensionPlan as calculatePlanCore,
   convertCurrency,
   countUnionYears,
   mergeRatesToCNY,
@@ -12,6 +12,10 @@ import {
 } from "../engine/calculator.js";
 
 import { policyConfig, fxConfig, assertUnchanged, approxEqual, runPlan, round2 } from "./helpers/fixtures.js";
+
+// 本文件多数用例锁定 legacy 口径；显式传 legacy，避免默认切到 ledger 后断言失真。
+// 默认引擎行为由文件末尾的“默认引擎”用例单独覆盖。
+const calculatePensionPlan = (input) => calculatePlanCore({ ...input, engineMode: "legacy" });
 
 test("US_SSA_2026：月薪超过 2026 社安上限（$184,500/年 = $15,375/月）时应正确截断", () => {
   const profile = policyConfig.profiles.US_SSA_2026;
@@ -1718,4 +1722,34 @@ test("汇率安全降级 - 缺失或非正数汇率时返回有限数值并给�
   assert.match(zeroRate.warnings.join("\n"), /缺少 SGD 币种汇率/);
   assert.equal(unknownDisplay.totalDisplayMonthly, 0);
   assert.match(unknownDisplay.warnings.join("\n"), /缺少 UNKNOWN_CCY 币种汇率/);
+});
+
+test("默认引擎：不传 engineMode 时应走 ledger", () => {
+  const segments = [
+    {
+      id: "default-ledger",
+      profileKey: "CN_SH_2026",
+      startYear: 2020,
+      endYear: 2026,
+      monthlySalary: 18000,
+      wageGrowthRate: 4
+    }
+  ];
+  const base = {
+    segments,
+    policyConfig,
+    currentAge: 35,
+    retireAge: 63,
+    inflationRatePercent: 2,
+    displayCurrency: "CNY",
+    ratesToCNY: fxConfig.ratesToCNY
+  };
+
+  const byDefault = calculatePlanCore(base);
+  const explicitLedger = calculatePlanCore({ ...base, engineMode: "ledger" });
+
+  assert.equal(byDefault.engineMode, "ledger");
+  assert.ok(byDefault.items[0].ledgerKey, "默认结果应带账本行");
+  assert.deepEqual(byDefault.items, explicitLedger.items);
+  assert.equal(byDefault.totalDisplayMonthly, explicitLedger.totalDisplayMonthly);
 });

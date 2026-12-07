@@ -2,10 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { applyPolicyOverrides, collectPolicyEffectiveYears, partitionSegmentsByPolicyBoundaries } from "../engine/policy-resolver.js";
-import { calculatePensionPlan } from "../engine/calculator.js";
+import { calculatePensionPlan as calculatePlanCore } from "../engine/calculator.js";
 import { buildComparisonDiff } from "../engine/comparison.js";
 
 import { rawPolicyConfig, fxConfig, assertUnchanged } from "./helpers/fixtures.js";
+
+// 本文件校验“先覆盖再切分”的 legacy 路径与逐段 items；显式固定 legacy。
+const calculatePensionPlan = (input) => calculatePlanCore({ ...input, engineMode: "legacy" });
 
 
 

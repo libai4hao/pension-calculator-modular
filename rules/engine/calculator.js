@@ -104,7 +104,7 @@ export function calculatePensionPlan({
   autoSplitByPolicy = false,
   currentYear = null,
   laborStartAge = null,
-  engineMode = "legacy"
+  engineMode = "ledger"
 }) {
   if (engineMode !== "legacy" && engineMode !== "ledger") {
     throw new TypeError(`未知的 engineMode: ${engineMode}（可选 legacy / ledger）`);

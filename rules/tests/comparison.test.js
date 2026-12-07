@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { calculatePensionPlan } from "../engine/calculator.js";
+import { calculatePensionPlan as calculatePlanCore } from "../engine/calculator.js";
 import { buildComparisonDiff } from "../engine/comparison.js";
 
 import { policyConfig, fxConfig, assertUnchanged, approxEqual } from "./helpers/fixtures.js";
+
+// 对比器本身与引擎无关；本文件仍按 legacy 逐段结果构造断言，显式固定 legacy。
+const calculatePensionPlan = (input) => calculatePlanCore({ ...input, engineMode: "legacy" });
 
 
 

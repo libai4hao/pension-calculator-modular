@@ -1,10 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { calculatePensionPlan } from "../engine/calculator.js";
+import { calculatePensionPlan as calculatePlanCore } from "../engine/calculator.js";
 import { resolveLaborStartAge } from "../engine/policy-resolver.js";
 
 import { policyConfig, fxConfig, assertUnchanged } from "./helpers/fixtures.js";
+
+// 劳龄校验按原始分段逐条执行，断言依赖 legacy 的逐段 items；显式固定 legacy。
+const calculatePensionPlan = (input) => calculatePlanCore({ ...input, engineMode: "legacy" });
 
 /** 真实配置的副本，但剥掉所有 laborStartAge 相关字段——用于测试回退链 */
 function withoutLaborAges(config = policyConfig) {
