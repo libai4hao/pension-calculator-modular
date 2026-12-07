@@ -85,9 +85,9 @@ timeline-actions.js  ← 独立原语，被视图层直接调用，不反向依�
 
 ### 核心数据流
 
-1. **归一化与切分**：`prepareCalculationSegments` → `partitionSegmentsByPolicyBoundaries` 按政策生效年份切分（`autoSplitByPolicy`：测算入口默认 `false`，底层原语默认 `true`，两层刻意相反）。
+1. **归一化与切分**：`prepareCalculationSegments` → `partitionSegmentsByPolicyBoundaries` 可按政策生效年份切分（`autoSplitByPolicy`：测算入口默认 `false`，底层原语默认 `true`）。账本模式固定不切分，避免重置工资路径；切分只在 legacy 对照下生效。
 2. **局部覆盖**：`applyPolicyOverrides(segments 所在配置, overrides)` 在 `params` 层递归合并；`undefined` / `null` 视为未提供，保留原值并记入 `ignoredFields`，`0` 才是有效清零。整份 patch 都是空值时配置不动，但会留一条 `fields: []` + `ignoredFields` 的记录，页面据此提示「空值已忽略」。**必须先覆盖再切分**，否则子段不带覆盖参数。
-3. **测算**：逐段 `runStrategy` → 按 `ratesToCNY` 折算 → 汇总；`totalYears` 是年份并集（`countUnionYears`），`totalYearsSum` 是逐段相加的对照口径。
+3. **测算**：legacy 逐段 `runStrategy`；页面默认 ledger 先 `buildLedgers` 建年度账本，再按制度 `runLedgerStrategy` 一次算完 → 按 `ratesToCNY` 折算 → 汇总。`totalYears` 是年份并集（`countUnionYears`），`totalYearsSum` 是逐段/逐账本相加的对照口径。
 4. **聚合**：`evaluateTotalization` 先算协定级 `matches[]`，单国 `evaluations[]` 复用其 `eligibleByTotalization` 与 `combinedMinYears`，页面网格与协定卡片因此共用一份门槛。
 5. **对比与渲染**：`buildComparisonDiff(resA, resB)` 产出差异与摘要 → `alert-presenter` 输出转义后的 HTML 与修复动作标识。
 
@@ -219,6 +219,8 @@ const { policyConfig } = applyPolicyOverrides(rawPolicyConfig, {
 
 导入侧只校验 `schema` 前缀与核心结构，遇到未知扩展字段忽略而不中断。v1 报告仍可导入（补丁为空、版本回落为 1），导入 v2 会先把 `policyOverrides` 恢复到当前情景再重算，并与 `baseConfigVersion` 比对——规则库版本与本机不一致时给出提示而不是静默套用旧口径。
 
+页面默认走账本模式，因此 `plans[].items` 是**账本行**（带 `ledgerKey / regionGroup / sourceSegmentIds`），不是逐段行；`plans[].segments` 仍是用户输入的经历分段。legacy 对照模式下 `items` 才是逐段行。报告暂未写入 `engineMode` 字段，消费方只能从 `items[].ledgerKey` 是否存在推断口径。
+
 导入提供两种入口（`rules/engine/plan-importer.js`）：
 
 - `normalizeImportedPlan(input, profiles, fallbackProfileKey)`：抛异常，适合已有 try/catch 的调用方。
@@ -229,14 +231,13 @@ const { policyConfig } = applyPolicyOverrides(rawPolicyConfig, {
 
 ## 已知限制
 
-- **逐段独立计算导致结果不可加（D1，已有可选账本模式）**：每个分段独立累计工资增长、个人账户复利与资格年限，同一段历史拆成两段会改变总额，方向也不一致——US 连续 20 年 1,477.31 vs 2×10 年 2,057.14（+39%）、UK 12 年 358.50 vs 2×6 年 0、SG BRS 20 年 890 vs 2×10 年 1,780、CN 20 年 11,383.81 vs 2×10 年 8,193.23（−28%）。这不是舍入误差，而是逐段结果不可加、路径依赖。`rules/engine/ledger.js` 已落地阶段一账本原语，`rules/engine/ledger-strategies.js` 已实现 CN/US/GB/SG/DE/JP 六个制度的账本策略；页面默认已切到 `engineMode: "ledger"`，引擎 API 默认仍保留 `legacy` 作为兼容层。启用后默认方案 A 仍为 11,944.27 CNY，六个制度的单段与切分不变性已由测试锁定；账本模式忽略政策年自动切分开关，避免切分重置工资路径。迁移步骤见评审设计草案（不随仓库发布）。
+- **逐段独立计算导致结果不可加（D1，页面已默认账本模式）**：legacy 路径仍按分段独立累计工资增长、个人账户复利与资格年限，同一段历史拆成两段会改变总额，方向也不一致——US 连续 20 年 1,477.31 vs 2×10 年 2,057.14（+39%）、UK 12 年 358.50 vs 2×6 年 0、SG BRS 20 年 890 vs 2×10 年 1,780、CN 20 年 11,383.81 vs 2×10 年 8,193.23（−28%）。这不是舍入误差，而是逐段结果不可加、路径依赖。`rules/engine/ledger.js` 已落地阶段一账本原语，`rules/engine/ledger-strategies.js` 已实现 CN/US/GB/SG/DE/JP 六个制度的账本策略；页面默认已切到 `engineMode: "ledger"`，引擎 API 默认仍保留 `legacy` 作为兼容层。账本模式下默认方案 A 仍为 11,944.27 CNY，六个制度的单段与切分不变性已由测试锁定；账本模式忽略政策年自动切分开关，避免切分重置工资路径。迁移步骤见评审设计草案（不随仓库发布）。
 - **`totalYears` 按年份并集去重**：重叠/包含的分段只计一次（`countUnionYears`），跨年并行参保不会把同一年算两遍。同时返回 `totalYearsSum`（逐段相加）用于对照；跨国并行且两国各自记一年时，两个数字会不同。页面两个都展示：主数字是 `totalYears`（年份并集，参与合计），副行小字是 `totalYearsSum`（逐段合计），两者不等时补一句「有重叠年份，未重复计入合计」，避免用户以为其中一个算错。
 - **时间轴检测为扫描线实现**：`detectTimelineIssues` 维护"已覆盖最远年份"，长段包住多个短段时能报出全部重叠，并按最远覆盖段计算真实缺口（不再出现内嵌短段造成的假缺口）。配对只给出"最远覆盖段 × 当前段"，不对重叠区间做合并渲染。
 - **协定合并资格单一聚合源**：`evaluateTotalization` 先算协定级 `matches[].eligibleByTotalization`，单国评估的 `canTotalize / qualified` 直接复用它，`combinedMinYears` 一并下放到 `evaluations[]`。此前网格按本国独立门槛、卡片按协定合计门槛，会出现"网格达标 / 卡片未达标"的相反结论。
-- **单国独立门槛仍是参考值**：legacy 的 `standaloneMinYears` 来自协定表参考门槛（缺省 10 年），未接入各国法定最低缴费年限；ledger 模式已按 profile 的 `minQualifyingYears` 逐账本判定（CN 四城为 15 年），但 UI 尚未展示逐城结论。`exemption_only` / `no_totalization` 协定恒不合并年限。
+- **单国独立门槛仍是参考值**：legacy 的 `standaloneMinYears` 来自协定表参考门槛（缺省 10 年），未接入各国法定最低缴费年限；ledger 模式已按 profile 的 `params.minQualifyingYears` 逐账本判定（CN 四城为 15 年），页面明细按城市一行、单国评估网格显示各城达标状态；门槛的法定依据与例外情形尚未在界面展开说明。`exemption_only` / `no_totalization` 协定恒不合并年限。
 - **页面汇率只走一个入口**：`readFxRateFromForm` 按"输入框 → `state.fxConfig`（`fx-defaults.json`）→ 内置兜底"取值；引擎侧缺汇率或汇率为 0/负数/NaN 时该段不计入合计并告警（`displayMonthly: null`），不再静默按 1:1 折算。
-- **政策边界切分默认关闭，但页面有开关**：`splitSegmentByPolicyEffectiveYears` / `partitionSegmentsByPolicyBoundaries` 已实现，`calculatePensionPlan` 的 `autoSplitByPolicy` 默认 **false**。原因是策略按段独立累计工资增长与记账复利，切分等同把连续缴费历史截断——同一段 2020-2030 上海经历，切分后月领从 4,656.75 降到 3,806.57（−18%）。页面第 2 节有「跨年经历按政策生效年份自动切分」复选框，**默认不勾**，勾上后按切分口径重算，明细表下方会提示"3 段经历拆为 5 个测算子段"，避免序号对不上。必须先在策略层实现跨段接续累计，才能把默认值改成开启。
-  两层默认值刻意不同：底层 `partitionSegmentsByPolicyBoundaries` 是"按边界切开"的原语，`autoSplitByPolicy` 默认 **true**（它的存在意义就是切分），需要只归一化时显式传 `false`；上层测算入口默认 **false**，页面数字不受影响（除非用户主动勾选开关）。
+- **政策边界切分仅保留为 legacy 对照**：`splitSegmentByPolicyEffectiveYears` / `partitionSegmentsByPolicyBoundaries` 已实现，`calculatePensionPlan` 的 `autoSplitByPolicy` 默认 **false**。legacy 路径仍会切分，而策略按段独立累计工资增长与记账复利，切分等同截断连续缴费史——同一段 2020-2030 上海经历，切分后月领从 4,656.75 降到 3,806.57（−18%）。账本模式按年累计、逐年在账本内取参数，已忽略这个开关；页面第 2 节的复选框已标注为「legacy 对照」，勾选不会改变账本金额。两层默认值刻意不同：底层 `partitionSegmentsByPolicyBoundaries` 的 `autoSplitByPolicy` 默认 **true**（它的存在意义就是切分），需要只归一化时显式传 `false`；上层测算入口默认 **false**。
 - **`JP_TOKYO_KOSEI_2026` 与全国版参数相同**：厚生年金全国统一费率与上限，两者目前仅地区标签不同。
 - **删除分段为两段式确认 + 可撤销**：第一次点「删除」只把按钮变成「确认删除？」（深红态，4 秒后自动复原），再点才真正删除；删除后列表上方出现撤销条（`#segmentUndoBox`），点「撤销删除」按原索引插回。切换方案时不显示撤销条。未用 `window.confirm`——它在自动化/无头环境会被直接 dismiss，点击静默失效且无法验证。
 - **`SG-IN` 协定规则存在但界面不可达**：缺 `IN_*_2026` 规则档案与 INR 汇率，只能靠引擎侧手写调用触发；已登记到 PRD Roadmap 第 9 项。

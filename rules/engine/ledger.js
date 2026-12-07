@@ -342,7 +342,7 @@ export function buildLedgers(segments = [], policyConfig, options = {}) {
       if (tiers.size > 1) {
         warnings.push({
           code: "SG_TIER_CONFLICT",
-          message: `同一 SG 账本混用了多个 CPF 档位（${[...tiers].join(" / ")}），阶段二需要取一个档位`
+          message: `同一 SG 账本混用了多个 CPF 档位（${[...tiers].join(" / ")}），已取缴费月数最多的档位 ${primaryProfileKey}`
         });
       }
     }
