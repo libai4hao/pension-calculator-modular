@@ -1209,7 +1209,15 @@ function recalculate() {
           .filter(Boolean);
         const detail = sources.length
           ? sources
-              .map((segment) => `第 ${segment.order} 段 ${segment.startYear}-${segment.endYear}（${segment.profileKey}）`)
+              .map((segment) => {
+                const profile = state.policyConfig?.profiles?.[segment.profileKey];
+                const currency = profile?.currency ?? "";
+                const salary = Number(segment.monthlySalary);
+                const growth = Number(segment.wageGrowthRate);
+                const salaryText = Number.isFinite(salary) ? `${salary} ${currency}` : "—";
+                const growthText = Number.isFinite(growth) ? `${growth}%` : "—";
+                return `第 ${segment.order} 段 ${segment.startYear}-${segment.endYear}（${segment.profileKey}，起薪 ${salaryText}，增长 ${growthText}）`;
+              })
               .join("、")
           : "—";
         return `<li><strong>${escapeText(item.region)}</strong>：${escapeText(detail)}</li>`;
