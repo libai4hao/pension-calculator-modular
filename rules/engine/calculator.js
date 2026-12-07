@@ -293,11 +293,9 @@ export function calculatePensionPlanWithLedgers({
   const ledgerWarnings = [...buildResult.warnings];
 
   const segmentById = new Map();
-  const segmentIndexById = new Map();
-  for (const [segmentIndex, segment] of workingSegments.entries()) {
+  for (const segment of workingSegments) {
     if (segment?.sourceSegmentId !== null && segment?.sourceSegmentId !== undefined) {
       segmentById.set(segment.sourceSegmentId, segment);
-      segmentIndexById.set(segment.sourceSegmentId, segmentIndex + 1);
     }
   }
 
@@ -329,140 +327,69 @@ export function calculatePensionPlanWithLedgers({
 
     const primaryProfile = profiles[ledger.primaryProfileKey] ?? {};
 
-    if (isLedgerStrategySupported(ledger.schemeId)) {
-      const result = runLedgerStrategy(ledger.schemeId, ledger, {
-        retireAge,
-        divisorMap,
-        profiles
-      });
-      index += 1;
-
-      const nativeCurrency = ledger.currency ?? primaryProfile.currency ?? "CNY";
-      const convertedMonthly = convert(result.monthly, nativeCurrency, `账本 ${ledger.regionLabel ?? ledger.key}`);
-      const firstSegment = segmentById.get(ledger.sourceSegmentIds?.[0]);
-      const labor = resolveLaborStartAge(
-        firstSegment ?? { profileKey: ledger.primaryProfileKey },
-        policyConfig,
-        { planLaborStartAge: laborStartAge }
-      );
-      const laborStartYear = birthYear === null ? null : birthYear + labor.laborStartAge;
-
-      items.push({
-        index,
-        profileKey: ledger.primaryProfileKey,
-        ledgerKey: ledger.key,
-        sourceSegmentId: ledger.sourceSegmentIds?.[0] ?? null,
-        sourceSegmentIds: [...(ledger.sourceSegmentIds ?? [])],
-        splitFromPolicyYear: null,
-        startYear: ledger.careerStartYear,
-        endYear: ledger.lastYear,
-        country: ledger.country,
-        region: ledger.regionLabel ?? primaryProfile.region ?? "未知地区",
-        regionGroup: ledger.regionGroup,
-        policyLabel: primaryProfile.label ?? ledger.primaryProfileKey,
-        currency: nativeCurrency,
-        years: result.years,
-        nativeMonthly: result.monthly,
-        displayMonthly: convertedMonthly,
-        appliedOverrides: Array.isArray(ledger.appliedOverrides)
-          ? ledger.appliedOverrides.map((entry) => ({ ...entry, fields: [...(entry?.fields || [])] }))
-          : [],
-        laborStartAge: labor.laborStartAge,
-        laborStartAgeSource: labor.source,
-        laborStartYear,
-        diagnostics: result.diagnostics ?? [],
-        qualification: result.qualification ?? null
-      });
-
-      totalYearsSum += result.years;
-      if (convertedMonthly !== null) totalDisplayMonthly += convertedMonthly;
-
-      ledgerQualifications.push({
-        ledgerKey: ledger.key,
-        country: ledger.country,
-        regionGroup: ledger.regionGroup,
-        regionLabel: ledger.regionLabel,
-        currency: nativeCurrency,
-        years: result.years,
-        minYears: result.qualification?.minYears ?? null,
-        qualified: result.qualification?.qualified ?? null,
-        nativeMonthly: result.monthly,
-        displayMonthly: convertedMonthly,
-        supported: true
-      });
-      continue;
+    if (!isLedgerStrategySupported(ledger.schemeId)) {
+      throw new Error(`账本模式暂不支持策略 ${ledger.schemeId}（账本 ${ledger.key}）`);
     }
 
-    // 未迁移制度：按来源分段回退到 legacy，保证金额与旧路径一致。
-    let fallbackYears = 0;
-    let fallbackNativeMonthly = 0;
-    let fallbackDisplayMonthly = 0;
-    let fallbackConvertedAll = true;
-    for (const segmentId of ledger.sourceSegmentIds ?? []) {
-      const segment = segmentById.get(segmentId);
-      if (!segment) continue;
+    const result = runLedgerStrategy(ledger.schemeId, ledger, {
+      retireAge,
+      divisorMap,
+      profiles
+    });
+    index += 1;
 
-      const profile = resolvePolicyProfile(segment.profileKey, profiles);
-      index += 1;
-      const originalIndex = segmentIndexById.get(segmentId) ?? index;
-      const result = profile
-        ? runStrategy(profile.strategyId, segment, profile, { retireAge, divisorMap })
-        : { years: 0, monthly: 0 };
-      const nativeCurrency = profile ? profile.currency : "CNY";
-      const convertedMonthly = convert(result.monthly, nativeCurrency, `第 ${originalIndex} 段`);
-      const labor = resolveLaborStartAge(segment, policyConfig, { planLaborStartAge: laborStartAge });
-      const laborStartYear = birthYear === null ? null : birthYear + labor.laborStartAge;
+    const nativeCurrency = ledger.currency ?? primaryProfile.currency ?? "CNY";
+    const convertedMonthly = convert(result.monthly, nativeCurrency, `账本 ${ledger.regionLabel ?? ledger.key}`);
+    const firstSegment = segmentById.get(ledger.sourceSegmentIds?.[0]);
+    const labor = resolveLaborStartAge(
+      firstSegment ?? { profileKey: ledger.primaryProfileKey },
+      policyConfig,
+      { planLaborStartAge: laborStartAge }
+    );
+    const laborStartYear = birthYear === null ? null : birthYear + labor.laborStartAge;
 
-      items.push({
-        index,
-        profileKey: segment.profileKey,
-        ledgerKey: ledger.key,
-        sourceSegmentId: segment.sourceSegmentId ?? null,
-        sourceSegmentIds: [segment.sourceSegmentId].filter((value) => value !== null && value !== undefined),
-        splitFromPolicyYear: segment.splitFromPolicyYear ?? null,
-        startYear: segment.startYear,
-        endYear: segment.endYear,
-        country: profile ? profile.country : null,
-        region: profile ? profile.region : "未知地区",
-        regionGroup: ledger.regionGroup,
-        policyLabel: profile ? profile.label : segment.profileKey,
-        currency: nativeCurrency,
-        years: result.years,
-        nativeMonthly: result.monthly,
-        displayMonthly: convertedMonthly,
-        appliedOverrides: Array.isArray(profile?.appliedOverrides)
-          ? profile.appliedOverrides.map((entry) => ({ ...entry, fields: [...(entry?.fields || [])] }))
-          : [],
-        laborStartAge: labor.laborStartAge,
-        laborStartAgeSource: labor.source,
-        laborStartYear,
-        diagnostics: [],
-        qualification: null
-      });
+    items.push({
+      index,
+      profileKey: ledger.primaryProfileKey,
+      ledgerKey: ledger.key,
+      sourceSegmentId: ledger.sourceSegmentIds?.[0] ?? null,
+      sourceSegmentIds: [...(ledger.sourceSegmentIds ?? [])],
+      splitFromPolicyYear: null,
+      startYear: ledger.careerStartYear,
+      endYear: ledger.lastYear,
+      country: ledger.country,
+      region: ledger.regionLabel ?? primaryProfile.region ?? "未知地区",
+      regionGroup: ledger.regionGroup,
+      policyLabel: primaryProfile.label ?? ledger.primaryProfileKey,
+      currency: nativeCurrency,
+      years: result.years,
+      nativeMonthly: result.monthly,
+      displayMonthly: convertedMonthly,
+      appliedOverrides: Array.isArray(ledger.appliedOverrides)
+        ? ledger.appliedOverrides.map((entry) => ({ ...entry, fields: [...(entry?.fields || [])] }))
+        : [],
+      laborStartAge: labor.laborStartAge,
+      laborStartAgeSource: labor.source,
+      laborStartYear,
+      diagnostics: result.diagnostics ?? [],
+      qualification: result.qualification ?? null
+    });
 
-      fallbackYears += result.years;
-      fallbackNativeMonthly += result.monthly;
-      if (convertedMonthly === null) {
-        fallbackConvertedAll = false;
-      } else {
-        fallbackDisplayMonthly += convertedMonthly;
-      }
-      totalYearsSum += result.years;
-      if (convertedMonthly !== null) totalDisplayMonthly += convertedMonthly;
-    }
+    totalYearsSum += result.years;
+    if (convertedMonthly !== null) totalDisplayMonthly += convertedMonthly;
 
     ledgerQualifications.push({
       ledgerKey: ledger.key,
       country: ledger.country,
       regionGroup: ledger.regionGroup,
       regionLabel: ledger.regionLabel,
-      currency: ledger.currency,
-      years: fallbackYears,
-      minYears: null,
-      qualified: null,
-      nativeMonthly: fallbackNativeMonthly,
-      displayMonthly: fallbackConvertedAll ? fallbackDisplayMonthly : null,
-      supported: false
+      currency: nativeCurrency,
+      years: result.years,
+      minYears: result.qualification?.minYears ?? null,
+      qualified: result.qualification?.qualified ?? null,
+      nativeMonthly: result.monthly,
+      displayMonthly: convertedMonthly,
+      supported: true
     });
   }
 

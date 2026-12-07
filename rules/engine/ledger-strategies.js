@@ -175,9 +175,187 @@ function calcUsLedger(ledger, context = {}) {
   };
 }
 
+/**
+ * 英国 New State Pension：合格年数只数一次，10 年门槛、35 年封顶各判一次。
+ */
+function calcUkLedger(ledger, context = {}) {
+  const years = Number(ledger?.qualifyingYears) || 0;
+  const p = context.profiles?.[ledger?.primaryProfileKey]?.params ?? {};
+  const fullWeekly = Number(p.fullWeeklyAmount) || 241.3;
+  const fullYears = Number(p.fullQualifyingYears) || 35;
+  const minYears = Number(p.minQualifyingYears) || 10;
+
+  if (years < minYears) {
+    return {
+      years,
+      monthly: 0,
+      diagnostics: [{ code: "UK_QUALIFYING_YEARS", years, minYears, fullYears, qualified: false }],
+      qualification: { basis: "country", minYears, qualified: false }
+    };
+  }
+
+  const fullMonthly = (fullWeekly * 52) / 12;
+  return {
+    years,
+    monthly: fullMonthly * (Math.min(years, fullYears) / fullYears),
+    diagnostics: [{ code: "UK_QUALIFYING_YEARS", years, minYears, fullYears, qualified: true }],
+    qualification: { basis: "country", minYears, qualified: true }
+  };
+}
+
+/**
+ * 新加坡 CPF：一个账本只取一个档位；年度缴存封顶后汇总，再按档位上限折算终身入息。
+ * BRS/FRS/ERS 混用时 `buildLedgers` 已告警，这里取缴费月数最多的档位（primaryProfileKey）。
+ */
+function calcSgLedger(ledger, context = {}) {
+  const records = Array.isArray(ledger?.years) ? ledger.years : [];
+  if (records.length === 0) {
+    return { years: 0, monthly: 0, diagnostics: [], qualification: null };
+  }
+
+  const p = context.profiles?.[ledger.primaryProfileKey]?.params ?? {};
+  const ceiling = Number(p.salaryCeilingMonthly) || 0;
+  const frs = Number(p.frs2026) || 0;
+  const poolRatio = Number(p.retirementPoolRatio ?? 0.35);
+  const refPayout = Number(p.refPayoutAtFrs65) || 1780;
+  const target = Number(p.targetRetirementSum);
+
+  let totalCappedAnnual = 0;
+  for (const record of records) {
+    const cappedMonthly = Math.min(record.monthlyEarnings, ceiling);
+    totalCappedAnnual += cappedMonthly * record.months;
+  }
+
+  const estPool = totalCappedAnnual * poolRatio;
+  const ratioToFrs = frs > 0 ? estPool / frs : 0;
+  const tierRatio = Number.isFinite(target) && frs > 0 ? target / frs : Number.POSITIVE_INFINITY;
+  const cappedRatio = Math.min(ratioToFrs, tierRatio);
+  const retireAge = Number(context.retireAge) || 65;
+  const deferFactor = retireAge > 65 ? 1 + (retireAge - 65) * (Number(p.deferralBonusPerYear ?? 0.06)) : 1;
+
+  const tierWarnings = (ledger.warnings ?? []).filter((warning) => warning.code === "SG_TIER_CONFLICT");
+
+  return {
+    years: Number(ledger.totalYears) || 0,
+    monthly: cappedRatio * refPayout * deferFactor,
+    diagnostics: [
+      {
+        code: "SG_CPF_LEDGER",
+        totalCappedAnnual: round2(totalCappedAnnual),
+        estPool: round2(estPool),
+        ratioToFrs: round4(ratioToFrs),
+        tierRatio: Number.isFinite(tierRatio) ? round4(tierRatio) : "Infinity",
+        targetRetirementSum: Number.isFinite(target) ? target : null,
+        tierConflict: tierWarnings.length > 0
+      }
+    ],
+    qualification: { basis: "country", minYears: 0, qualified: (Number(ledger.totalYears) || 0) > 0 }
+  };
+}
+
+/**
+ * 德国法定养老金：年度积分可加，跨段连续；年度收入按缴费上限截断。
+ */
+function calcDeLedger(ledger, context = {}) {
+  const records = Array.isArray(ledger?.years) ? ledger.years : [];
+  if (records.length === 0) {
+    return { years: 0, monthly: 0, diagnostics: [], qualification: null };
+  }
+
+  const profiles = context.profiles ?? {};
+  const p = profiles[ledger.primaryProfileKey]?.params ?? {};
+  const growthRate = (Number(ledger.wageGrowthRate) || 0) / 100;
+  const careerStartYear = Number(ledger.careerStartYear ?? records[0].year);
+  let totalPoints = 0;
+
+  for (const record of records) {
+    const params = profiles[record.paramProfileKey]?.params ?? p;
+    const annualGross = Number(record.annualEarnings) || 0;
+    const ceiling = Number(params.contributionCeilingAnnual);
+    const cappedGross = Number.isFinite(ceiling) ? Math.min(annualGross, ceiling) : annualGross;
+    const annualAvg = Number(params.avgIncomeAnnual ?? p.avgIncomeAnnual) *
+      Math.pow(1 + growthRate * 0.7, record.year - careerStartYear);
+    if (annualAvg > 0) {
+      totalPoints += cappedGross / annualAvg;
+    }
+  }
+
+  const lastRecord = records[records.length - 1];
+  const lastParams = profiles[lastRecord.paramProfileKey]?.params ?? p;
+  const pointValue = Number(lastParams.pointValueMonthly ?? p.pointValueMonthly) || 0;
+  const minYears = Number(p.minQualifyingYears ?? 5);
+
+  return {
+    years: Number(ledger.totalYears) || 0,
+    monthly: totalPoints * pointValue,
+    diagnostics: [
+      {
+        code: "DE_POINTS_LEDGER",
+        totalPoints: round4(totalPoints),
+        pointValueMonthly: pointValue,
+        contributionCeilingAnnual: Number.isFinite(Number(p.contributionCeilingAnnual))
+          ? Number(p.contributionCeilingAnnual)
+          : null
+      }
+    ],
+    qualification: {
+      basis: "country",
+      minYears,
+      qualified: (Number(ledger.totalYears) || 0) >= minYears
+    }
+  };
+}
+
+/**
+ * 日本厚生年金：年度标准报酬月额上下限按年应用，总报酬 × 乘率。
+ */
+function calcJpLedger(ledger, context = {}) {
+  const records = Array.isArray(ledger?.years) ? ledger.years : [];
+  if (records.length === 0) {
+    return { years: 0, monthly: 0, diagnostics: [], qualification: null };
+  }
+
+  const profiles = context.profiles ?? {};
+  const p = profiles[ledger.primaryProfileKey]?.params ?? {};
+  const defaultCap = Number(p.standardRemunerationCapMonthly) || 650000;
+  const defaultFloor = Number(p.standardRemunerationFloorMonthly) || 0;
+  const multiplier = (Number(p.benefitMultiplierPerThousand) || 5.481) / 1000;
+
+  let sumStandardMonths = 0;
+  for (const record of records) {
+    const params = profiles[record.paramProfileKey]?.params ?? p;
+    const cap = Number(params.standardRemunerationCapMonthly) || defaultCap;
+    const floor = Number(params.standardRemunerationFloorMonthly) || defaultFloor;
+    const standard = Math.min(Math.max(record.monthlyEarnings, floor), cap);
+    sumStandardMonths += standard * record.months;
+  }
+
+  const years = Number(ledger.totalYears) || 0;
+  const minYears = Number(p.minQualifyingYears ?? 10);
+
+  return {
+    years,
+    monthly: (sumStandardMonths * multiplier) / 12,
+    diagnostics: [
+      {
+        code: "JP_KOSEI_LEDGER",
+        sumStandardMonths: round2(sumStandardMonths),
+        multiplierPerThousand: round4(multiplier * 1000),
+        monthlyCap: defaultCap,
+        monthlyFloor: defaultFloor
+      }
+    ],
+    qualification: { basis: "country", minYears, qualified: years >= minYears }
+  };
+}
+
 export const LEDGER_STRATEGIES = {
   TWO_PILLAR_CN: calcCnLedger,
-  US_SSA_2026: calcUsLedger
+  US_SSA_2026: calcUsLedger,
+  UK_STATE_PENSION_2026: calcUkLedger,
+  SG_CPF_2026: calcSgLedger,
+  DE_POINTS_2026: calcDeLedger,
+  JP_KOSEI_2026: calcJpLedger
 };
 
 export function isLedgerStrategySupported(strategyId) {

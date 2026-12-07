@@ -196,7 +196,7 @@ node --test --experimental-test-coverage
 bun test --coverage rules/tests
 ```
 
-当前基线：**251 条用例 / 13 个文件，Node 与 Bun 双跑全绿**；Node 覆盖率 行 99.78% / 分支 88.58% / 函数 98.79%，`rules/src/app.js` 因不加载 DOM 不在统计内。
+当前基线：**260 条用例 / 13 个文件，Node 与 Bun 双跑全绿**；Node 覆盖率 行 99.80% / 分支 88.05% / 函数 98.96%，`rules/src/app.js` 因不加载 DOM 不在统计内。
 
 CI 三个 job（`.github/workflows/test.yml`）：`verify-config` 校验规则 JSON 可解析并守卫测试文件数量、`test-node`、`test-bun`。工作流级配置了 `permissions: contents: read`（只读）、`concurrency` + `cancel-in-progress`（同分支连续推送时取消旧运行），每个 job 有 5–10 分钟超时；`bun-version` 钉在本地验证过的 `1.4.4`，升级时需同步改工作流与本节基线。无 `package.json`，故没有 `npm test` 之类的脚本别名可用。
 
