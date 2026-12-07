@@ -35,7 +35,7 @@ npx --yes serve . -l 8080
 │   ├── engine/
 │   │   ├── policy-resolver.js     # 规则解析、生效区间校验、时间轴问题检测、政策覆盖、政策边界切分
 │   │   ├── ledger.js              # D1 阶段一：年度缴费账本（城市分账、政策年度、同账本合并）
-│   │   ├── ledger-strategies.js   # D1 阶段二：CN/US 账本策略（engineMode="ledger" 时启用）
+│   │   ├── ledger-strategies.js   # D1 阶段二：六制度账本策略（页面默认 engineMode="ledger"）
 │   │   ├── strategies.js          # 制度计算策略注册表
 │   │   ├── calculator.js          # 多段经历遍历、币种折算、通胀折现、汇总
 │   │   ├── totalization.js        # 双边/多边社保协定评估
@@ -46,7 +46,7 @@ npx --yes serve . -l 8080
 │   │   └── alert-presenter.js     # 告警、协定卡片、对比差异的 HTML 渲染
 │   ├── src/
 │   │   └── app.js                 # 状态管理、事件绑定、DOM 渲染
-│   └── tests/                     # 13 个测试文件，共 260 条用例
+│   └── tests/                     # 13 个测试文件，共 261 条用例
 │       └── helpers/fixtures.js    # 共享夹具：配置加载、runPlan 默认参数、快照断言
 └── .github/workflows/test.yml     # CI：配置校验 → Node 与 Bun 双运行时跑同一套测试
 ```
@@ -61,12 +61,12 @@ npx --yes serve . -l 8080
    每个 `profile` 由 `strategyId`（计算策略）与 `params`（制度参数）组成，并带 `effectiveFromYear / effectiveToYear` 标注适用年度。策略一律只读 `params`，写在 profile 顶层同名字段会被静默忽略。
    可选字段 `laborStartAge`（开始劳动年龄）由 `resolveLaborStartAge` 按 `segment.laborStartAge → plan.laborStartAge → profile.laborStartAge → policyConfig.laborStartAgeByCountry[country] → policyConfig.defaultLaborStartAge → 18` 的顺序解析，结果写入 `items[].laborStartAge / laborStartAgeSource / laborStartYear`；`laborStartAgeSource` 的取值依次是 `segment / plan / profile / country / default / fallback`。方案级（`plan.laborStartAge`）**可早于也可晚于** profile 的值，不做单向限制——它代表「这个人实际几岁开始工作」的情景假设，比规则默认值更贴近用户意图。`policies.json` 里有两个容易混淆的表：`laborStartAgeByCountry`（CN 20 / SG 19 / DE 17 / US 19 / JP 22 / GB 18）是**估算的「首次实际缴费年龄」**，按各国离校年龄与升学结构推算，可用作国别兜底，但**不是制度值**；`legalMinWorkingAgeByCountry`（CN 16 / SG 13 / DE 15 / US 14 / JP 15 / GB 16，ILO C138 口径）只是法定最低就业年龄对照，**不参与测算**。12 个 profile 均已显式配置 `laborStartAge`，取值与国别估算一致，`defaultLaborStartAge` 为 18，依据写在 `laborStartAgeBasis` 字段里。只有传入 `currentYear` 时才用 `出生年 = currentYear - currentAge` 校验各段起算年，早于劳动起始年只记 `laborStartAgeIssues` 与告警，**不裁剪参保年限、不改变任何金额**。当 `laborStartAge + 出生年 ≥ 退休年`（即劳动起始年不早于退休年、缴费窗口为空）时，额外产生一条 `规则自检` 告警，避免静默给出一个看似正常的数字。
 2. **测算与解析层** `rules/engine/*.js`
-   纯函数、无全局状态。默认 `engineMode: "legacy"`：`calculatePensionPlan` 逐段解析 profile → 调用策略 → 按 `ratesToCNY` 折算 → 通胀折现 → 汇总 `warnings / timelineIssues / totalization`。传 `engineMode: "ledger"` 时先由 `buildLedgers` 建年度账本，六个制度（CN/US/GB/SG/DE/JP）统一走 `ledger-strategies.js` 的账本策略，遇到未注册的 `strategyId` 直接报错而不是静默回退；返回值额外带 `ledgerQualifications / ledgerWarnings`。
+   纯函数、无全局状态。`calculatePensionPlan` 的 `engineMode` 默认仍为 `"legacy"`（兼容导入与既有测试），页面已固定传 `"ledger"`：由 `buildLedgers` 建年度账本，六个制度（CN/US/GB/SG/DE/JP）统一走 `ledger-strategies.js` 的账本策略，遇到未注册的 `strategyId` 直接报错而不是静默回退；返回值额外带 `ledgerQualifications / ledgerWarnings`。legacy 路径保留为对照，逐段解析 profile → 调用策略 → 按 `ratesToCNY` 折算 → 通胀折现 → 汇总 `warnings / timelineIssues / totalization`。
 3. **展示层** `index.html` + `rules/src/app.js`
    仅做状态与 DOM 绑定，不做制度计算；所有可复用 HTML 片段由 `alert-presenter.js` 产出。
 4. **测试与 CI**
    `node:test` 覆盖引擎计算、规则完整性、时间轴操作、协定评估、政策覆盖、对比与报告、渲染函数；CI 分三个 job：`verify-config` 校验 JSON 可解析并守卫 `rules/tests` 下确实存在 `*.test.js`（避免"路径变更导致 0 个用例却绿着通过"），`test-node` 用 Node 22 跑全量，`test-bun` 用 Bun 跑同一套测试验证运行时无关性。
-   覆盖率（`node --test --experimental-test-coverage`）：行 99.80%、分支 88.05%、函数 98.96%；`rules/src/app.js`（视图层）不在覆盖率内，因为测试不加载 DOM。
+   覆盖率（`node --test --experimental-test-coverage`）：行 99.80%、分支 88.09%、函数 98.97%；`rules/src/app.js`（视图层）不在覆盖率内，因为测试不加载 DOM。
 
 ### 模块依赖方向
 
@@ -81,7 +81,7 @@ app.js
 timeline-actions.js  ← 独立原语，被视图层直接调用，不反向依赖上层
 ```
 
-`rules/engine/*` 不引用 `rules/src/app.js`，不读写 DOM 与文件，配置一律由调用方传参——这是 260 条用例能直接调用它们的前提。
+`rules/engine/*` 不引用 `rules/src/app.js`，不读写 DOM 与文件，配置一律由调用方传参——这是 261 条用例能直接调用它们的前提。
 
 ### 核心数据流
 
@@ -229,7 +229,7 @@ const { policyConfig } = applyPolicyOverrides(rawPolicyConfig, {
 
 ## 已知限制
 
-- **逐段独立计算导致结果不可加（D1，已有可选账本模式）**：每个分段独立累计工资增长、个人账户复利与资格年限，同一段历史拆成两段会改变总额，方向也不一致——US 连续 20 年 1,477.31 vs 2×10 年 2,057.14（+39%）、UK 12 年 358.50 vs 2×6 年 0、SG BRS 20 年 890 vs 2×10 年 1,780、CN 20 年 11,383.81 vs 2×10 年 8,193.23（−28%）。这不是舍入误差，而是逐段结果不可加、路径依赖。`rules/engine/ledger.js` 已落地阶段一账本原语，`rules/engine/ledger-strategies.js` 已实现 CN/US/GB/SG/DE/JP 六个制度的账本策略；传 `engineMode: "ledger"` 可启用，默认仍是 `legacy`，页面尚未接线。启用后默认方案 A 仍为 11,944.27 CNY，六个制度的单段与切分不变性已由测试锁定。迁移步骤见评审设计草案（不随仓库发布）。
+- **逐段独立计算导致结果不可加（D1，已有可选账本模式）**：每个分段独立累计工资增长、个人账户复利与资格年限，同一段历史拆成两段会改变总额，方向也不一致——US 连续 20 年 1,477.31 vs 2×10 年 2,057.14（+39%）、UK 12 年 358.50 vs 2×6 年 0、SG BRS 20 年 890 vs 2×10 年 1,780、CN 20 年 11,383.81 vs 2×10 年 8,193.23（−28%）。这不是舍入误差，而是逐段结果不可加、路径依赖。`rules/engine/ledger.js` 已落地阶段一账本原语，`rules/engine/ledger-strategies.js` 已实现 CN/US/GB/SG/DE/JP 六个制度的账本策略；页面默认已切到 `engineMode: "ledger"`，引擎 API 默认仍保留 `legacy` 作为兼容层。启用后默认方案 A 仍为 11,944.27 CNY，六个制度的单段与切分不变性已由测试锁定；账本模式忽略政策年自动切分开关，避免切分重置工资路径。迁移步骤见评审设计草案（不随仓库发布）。
 - **`totalYears` 按年份并集去重**：重叠/包含的分段只计一次（`countUnionYears`），跨年并行参保不会把同一年算两遍。同时返回 `totalYearsSum`（逐段相加）用于对照；跨国并行且两国各自记一年时，两个数字会不同。页面两个都展示：主数字是 `totalYears`（年份并集，参与合计），副行小字是 `totalYearsSum`（逐段合计），两者不等时补一句「有重叠年份，未重复计入合计」，避免用户以为其中一个算错。
 - **时间轴检测为扫描线实现**：`detectTimelineIssues` 维护"已覆盖最远年份"，长段包住多个短段时能报出全部重叠，并按最远覆盖段计算真实缺口（不再出现内嵌短段造成的假缺口）。配对只给出"最远覆盖段 × 当前段"，不对重叠区间做合并渲染。
 - **协定合并资格单一聚合源**：`evaluateTotalization` 先算协定级 `matches[].eligibleByTotalization`，单国评估的 `canTotalize / qualified` 直接复用它，`combinedMinYears` 一并下放到 `evaluations[]`。此前网格按本国独立门槛、卡片按协定合计门槛，会出现"网格达标 / 卡片未达标"的相反结论。

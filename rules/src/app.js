@@ -6,6 +6,9 @@ import { partitionCalculationAlerts, buildAlertBoxesHtml, buildTotalizationHtml,
 import { shiftSegmentStartYear, removeSegmentAtIndex, insertGapDraftSegment, trimOverlappingSegmentEnd, splitOverlappingSegment } from "../engine/timeline-actions.js";
 import { serializeComparisonReport } from "../engine/report-exporter.js";
 
+// 页面统一走账本引擎；legacy 仅保留给导入兼容与旧口径对照
+const PAGE_ENGINE_MODE = "ledger";
+
 const DEFAULT_SETTINGS = {
   currentAge: 35,
   retireAge: 63,
@@ -56,7 +59,7 @@ const state = {
   lastRemovedSegment: null,
   // 删除按钮的两段式确认定时器
   removeConfirmTimer: null,
-  // 跨年经历是否按政策生效年份自动切分（页面开关，默认关闭；开启会截断连续缴费史，月领下降）
+  // legacy 对照用的政策年切分开关；账本模式按制度/城市合并，计算时忽略该值
   autoSplitByPolicy: false,
   fxConfig: null,
   activePlanKey: "A",
@@ -432,7 +435,8 @@ function runSinglePlanCalculation(plan) {
     inflationRatePercent: s.inflationRate,
     displayCurrency: s.displayCurrency,
     ratesToCNY: s.ratesToCNY,
-    autoSplitByPolicy: state.autoSplitByPolicy
+    autoSplitByPolicy: state.autoSplitByPolicy,
+    engineMode: PAGE_ENGINE_MODE
   });
 }
 
@@ -1016,7 +1020,8 @@ function renderScenarioCompare() {
       inflationRatePercent: plan.settings.inflationRate,
       displayCurrency: plan.settings.displayCurrency,
       ratesToCNY: plan.settings.ratesToCNY,
-      autoSplitByPolicy: state.autoSplitByPolicy
+      autoSplitByPolicy: state.autoSplitByPolicy,
+      engineMode: PAGE_ENGINE_MODE
     });
   const baseline = build(state.policyConfig);
   const simulated = build(effective);
@@ -1144,21 +1149,27 @@ function recalculate() {
 
   document.getElementById("breakdownBody").innerHTML = result.items.map((item) => `
     <tr>
-      <td>第 ${item.index} 段（${item.startYear}-${item.endYear}）</td>
-      <td>${item.region}</td>
-      <td>${item.policyLabel}</td>
+      <td>
+        ${item.ledgerKey ? `${escapeText(item.region)}` : `第 ${item.index} 段`}
+        <div class="muted">${item.startYear}-${item.endYear}</div>
+      </td>
+      <td>${item.ledgerKey ? `${escapeText(item.country ?? "")}${item.regionGroup && item.regionGroup !== item.country ? `<div class="muted">${escapeText(item.regionGroup)}</div>` : ""}` : escapeText(item.region)}</td>
+      <td>${escapeText(item.policyLabel ?? "")}</td>
       <td>${item.years} 年</td>
       <td>${item.nativeMonthly.toFixed(2)} ${item.currency}</td>
       <td>${item.displayMonthly === null || item.displayMonthly === undefined ? '<span class="missing-rate">缺少汇率，未计入</span>' : `${item.displayMonthly.toFixed(2)} ${result.displayCurrency}`}</td>
     </tr>
   `).join("");
 
-  // 开启政策边界切分后，明细行是子段而不是用户填的经历段，序号会对不上，必须明说
+  // 账本模式下一个制度/城市只有一行，政策切分不再改变金额；旧逐段模式仍需提示序号错位
   const splitNote = document.getElementById("splitNote");
+  const rawCount = getActivePlan().segments.length;
+  const working = Array.isArray(result.workingSegments) ? result.workingSegments.length : rawCount;
   if (splitNote) {
-    const rawCount = getActivePlan().segments.length;
-    const working = Array.isArray(result.workingSegments) ? result.workingSegments.length : rawCount;
-    if (state.autoSplitByPolicy && working > rawCount) {
+    if (result.engineMode === "ledger" || result.items.some((item) => item.ledgerKey)) {
+      splitNote.hidden = false;
+      splitNote.textContent = "明细按制度/城市合并为账本行：同一账本内跨政策年、跨分段连续累计，政策切分不改变合计月领。";
+    } else if (state.autoSplitByPolicy && working > rawCount) {
       splitNote.hidden = false;
       splitNote.textContent = `已按政策生效年份切分：${rawCount} 段经历拆为 ${working} 个测算子段，上表序号是子段序号；切分会重置各子段的工资增长与复利起点，因此合计月领低于不切分口径。`;
     } else {

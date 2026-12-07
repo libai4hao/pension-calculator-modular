@@ -346,6 +346,15 @@ test("DE 年度缴费上限与 JP 标准报酬上限生效", () => {
   approxEqual(jp.monthly, (650000 * 5.481) / 1000, 1e-9, "超过标准报酬上限应按 650,000 计");
 });
 
+test("ledger 模式政策切分开关不改变金额", () => {
+  const off = runPlan([{ ...cnSegment }], { engineMode: "ledger", autoSplitByPolicy: false });
+  const on = runPlan([{ ...cnSegment }], { engineMode: "ledger", autoSplitByPolicy: true });
+
+  approxEqual(on.totalDisplayMonthly, off.totalDisplayMonthly, 1e-9, "账本模式下切分不应影响合计月领");
+  assert.equal(on.totalYears, off.totalYears);
+  assert.equal(on.items.length, off.items.length, "同一城市仍应只生成一份账本行");
+});
+
 test("ledger 模式未注册账本策略：明确报错", () => {
   const custom = loadPolicyConfig();
   custom.profiles.XX_FAKE_2026 = {

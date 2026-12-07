@@ -155,9 +155,9 @@
         </div>
       </div>
       <label class="option-line">
-        <input id="autoSplitToggle" type="checkbox" aria-label="跨年经历按政策生效年份自动切分后再测算" />
-        跨年经历按政策生效年份自动切分
-        <span class="kpi-sub">默认关闭：切分会在政策边界处截断连续缴费史（工资增长与账户复利从子段重新累计），月领会偏低，仅用于观察切分口径</span>
+        <input id="autoSplitToggle" type="checkbox" aria-label="legacy 对照：跨年经历按政策生效年份自动切分后再测算" />
+        legacy 对照：跨年经历按政策生效年份自动切分
+        <span class="kpi-sub">账本模式按制度/城市合并、逐年在账本内取参数，已忽略此开关；仅切回 legacy 引擎时用于观察旧切分口径</span>
       </label>
       <div id="segmentUndoBox"></div>
       <div id="timelineStatus" class="visually-hidden" role="status" aria-live="polite"></div>
@@ -205,7 +205,7 @@
         <table>
           <thead>
             <tr>
-              <th>阶段</th>
+              <th>制度 / 城市</th>
               <th>国家/地区</th>
               <th>政策阶段</th>
               <th>计入年限</th>

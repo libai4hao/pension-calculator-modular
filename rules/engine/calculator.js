@@ -115,7 +115,10 @@ export function calculatePensionPlan({
   // 汇率先归一：非法值（0 / 负数 / NaN / 字符串垃圾）视为未提供，避免静默按 1:1 折算
   const effectiveRates = mergeRatesToCNY({}, ratesToCNY);
 
-  const workingSegments = prepareCalculationSegments(segments, policyConfig, { autoSplitByPolicy });
+  // 账本模式按年累计、逐年在账本内取参数，政策边界天然被吸收；再按政策年切分只会破坏工资路径，故禁用自动切分
+  const workingSegments = prepareCalculationSegments(segments, policyConfig, {
+    autoSplitByPolicy: engineMode === "ledger" ? false : autoSplitByPolicy
+  });
 
   // 出生年份只在调用方给出 currentYear 时才可确定；缺省时不做劳动起始年校验（避免用本机时钟引入不确定性）
   const numericCurrentAge = Number(currentAge);
