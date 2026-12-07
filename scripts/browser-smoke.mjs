@@ -25,10 +25,10 @@ const mime = {
 function chromeCandidates() {
   if (process.env.CHROME_BIN) return [process.env.CHROME_BIN];
   if (process.platform === "win32") {
-    return [
-      "C:/Program Files/Google/Chrome/Application/chrome.exe",
-      "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe"
-    ];
+    // 不写死盘符：按系统环境变量推导安装位置，跨机器可直接运行
+    return [process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"], process.env.LOCALAPPDATA]
+      .filter(Boolean)
+      .map((dir) => path.join(dir, "Google", "Chrome", "Application", "chrome.exe"));
   }
   return ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"];
 }
