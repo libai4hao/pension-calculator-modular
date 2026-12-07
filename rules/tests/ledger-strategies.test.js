@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 
 import { calculatePensionPlan } from "../engine/calculator.js";
 import { buildLedgers, splitSegmentPreservingSalaryPath } from "../engine/ledger.js";
-import { legacySegmentToLedger, runLedgerStrategy } from "../engine/ledger-strategies.js";
+import { LEDGER_STRATEGIES, legacySegmentToLedger, runLedgerStrategy } from "../engine/ledger-strategies.js";
 import { runStrategy } from "../engine/strategies.js";
 import { approxEqual, loadPolicyConfig, policyConfig, runPlan } from "./helpers/fixtures.js";
 
@@ -470,6 +470,32 @@ test("ledger 模式：同城同年重叠产生 12 个月上限告警", () => {
   assert.ok(result.warnings.some((warning) => warning.includes("超过 12，已按 12 计")));
 });
 
+test("六制度缺 profiles：使用安全默认值且不抛错", () => {
+  const cases = [
+    ["TWO_PILLAR_CN", { id: "cn", profileKey: "CN_SH_2026", startYear: 2020, endYear: 2026, monthlySalary: 10000, wageGrowthRate: 4 }],
+    ["US_SSA_2026", { id: "us", profileKey: "US_SSA_2026", startYear: 2010, endYear: 2026, monthlySalary: 4000, wageGrowthRate: 0 }],
+    ["UK_STATE_PENSION_2026", { id: "uk", profileKey: "UK_STATE_PENSION_2026", startYear: 2010, endYear: 2026, monthlySalary: 3000, wageGrowthRate: 0 }],
+    ["SG_CPF_2026", { id: "sg", profileKey: "SG_CPF_2026_FRS", startYear: 2010, endYear: 2026, monthlySalary: 7500, wageGrowthRate: 0 }],
+    ["DE_POINTS_2026", { id: "de", profileKey: "DE_DRV_2026", startYear: 2010, endYear: 2026, monthlySalary: 4600, wageGrowthRate: 2.5 }],
+    ["JP_KOSEI_2026", { id: "jp", profileKey: "JP_KOSEI_2026", startYear: 2010, endYear: 2026, monthlySalary: 300000, wageGrowthRate: 3 }]
+  ];
+
+  for (const [strategyId, segment] of cases) {
+    const ledger = buildLedgers([segment], policyConfig).ledgers[0];
+    const result = runLedgerStrategy(strategyId, ledger, { profiles: {}, retireAge: 65, divisorMap });
+    assert.ok(Number.isFinite(result.monthly), `${strategyId} 应返回有限金额`);
+    assert.ok(result.qualification, `${strategyId} 应返回门槛结论`);
+  }
+});
+
+test("单段适配器：未知 profile 无法建账本时返回 null", () => {
+  const result = legacySegmentToLedger(
+    { id: "unknown", profileKey: "NOT_A_PROFILE", startYear: 2020, endYear: 2026, monthlySalary: 1000, wageGrowthRate: 0 },
+    policyConfig
+  );
+  assert.equal(result, null);
+});
+
 test("ledger 模式：劳动起始年校验按原始分段执行", () => {
   const result = runPlan(
     [{ id: "early", profileKey: "CN_SH_2026", startYear: 2000, endYear: 2005, monthlySalary: 10000, wageGrowthRate: 0 }],
@@ -479,4 +505,17 @@ test("ledger 模式：劳动起始年校验按原始分段执行", () => {
   assert.equal(result.laborStartAgeIssues.length, 1);
   assert.ok(result.warnings.some((warning) => warning.includes("早于该国劳动起始年")));
   assert.ok(result.warnings.some((warning) => warning.includes("规则自检")));
+});
+
+test("政策依据数据：六个账本策略均有 legalBasis / exceptions / modelAssumption", () => {
+  const basis = policyConfig.qualificationBasisByStrategy;
+  assert.ok(basis, "policies.json 缺少 qualificationBasisByStrategy");
+
+  for (const strategyId of Object.keys(LEDGER_STRATEGIES)) {
+    assert.ok(basis[strategyId], `${strategyId} 缺少政策依据`);
+    for (const field of ["legalBasis", "exceptions", "modelAssumption"]) {
+      assert.equal(typeof basis[strategyId][field], "string", `${strategyId}.${field} 应为字符串`);
+      assert.ok(basis[strategyId][field].trim().length > 0, `${strategyId}.${field} 不应为空`);
+    }
+  }
 });

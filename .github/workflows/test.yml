@@ -71,3 +71,19 @@ jobs:
 
       - name: Run tests with bun test
         run: bun test rules/tests
+
+  # 真实浏览器冒烟：本地静态服务 + headless Chrome，校验默认页面关键 DOM
+  browser-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run browser smoke
+        run: node scripts/browser-smoke.mjs

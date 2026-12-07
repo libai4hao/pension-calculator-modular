@@ -30,7 +30,7 @@ npx --yes serve . -l 8080
 .
 ├── index.html                     # 页面骨架、内联样式、表单与结果区
 ├── rules/
-│   ├── policies.json              # 多国/多地区规则库（strategyId + 生效区间 + params）
+│   ├── policies.json              # 多国/多地区规则库（strategyId + 生效区间 + params + 门槛依据 qualificationBasisByStrategy）
 │   ├── fx-defaults.json           # 默认参考汇率（ratesToCNY）
 │   ├── engine/
 │   │   ├── policy-resolver.js     # 规则解析、生效区间校验、时间轴问题检测、政策覆盖、政策边界切分
@@ -46,9 +46,10 @@ npx --yes serve . -l 8080
 │   │   └── alert-presenter.js     # 告警、协定卡片、对比差异的 HTML 渲染
 │   ├── src/
 │   │   └── app.js                 # 状态管理、事件绑定、DOM 渲染
-│   └── tests/                     # 13 个测试文件，共 263 条用例
+│   └── tests/                     # 13 个测试文件，共 266 条用例
 │       └── helpers/fixtures.js    # 共享夹具：配置加载、runPlan 默认参数、快照断言
-└── .github/workflows/test.yml     # CI：配置校验 → Node 与 Bun 双运行时跑同一套测试
+├── scripts/browser-smoke.mjs      # 真实浏览器冒烟（静态服务 + headless Chrome + CDP）
+└── .github/workflows/test.yml     # CI：配置校验 → Node/Bun 双运行时测试 → 真实浏览器冒烟
 ```
 
 单元测试的写法约定、断言对照表与已踩实的坑见 [TESTING.md](TESTING.md)。
@@ -65,8 +66,8 @@ npx --yes serve . -l 8080
 3. **展示层** `index.html` + `rules/src/app.js`
    仅做状态与 DOM 绑定，不做制度计算；所有可复用 HTML 片段由 `alert-presenter.js` 产出。
 4. **测试与 CI**
-   `node:test` 覆盖引擎计算、规则完整性、时间轴操作、协定评估、政策覆盖、对比与报告、渲染函数；CI 分三个 job：`verify-config` 校验 JSON 可解析并守卫 `rules/tests` 下确实存在 `*.test.js`（避免"路径变更导致 0 个用例却绿着通过"），`test-node` 用 Node 22 跑全量，`test-bun` 用 Bun 跑同一套测试验证运行时无关性。
-   覆盖率（`node --test --experimental-test-coverage`）：行 99.80%、分支 89.91%、函数 98.83%；`rules/src/app.js`（视图层）不在覆盖率内，因为测试不加载 DOM。
+   `node:test` 覆盖引擎计算、规则完整性、时间轴操作、协定评估、政策覆盖、对比与报告、渲染函数；CI 分四个 job：`verify-config` 校验 JSON 可解析并守卫 `rules/tests` 下确实存在 `*.test.js`（避免"路径变更导致 0 个用例却绿着通过"），`test-node` 用 Node 22 跑全量，`test-bun` 用 Bun 跑同一套测试验证运行时无关性，`browser-smoke` 启动本地静态服务 + headless Chrome 校验默认页面关键 DOM。
+   覆盖率（`node --test --test-concurrency=1 --experimental-test-coverage`）：行 99.80%、分支 91.07%、函数 98.84%；`rules/src/app.js`（视图层）不在覆盖率内，因为测试不加载 DOM。
 
 ### 模块依赖方向
 
@@ -81,7 +82,7 @@ app.js
 timeline-actions.js  ← 独立原语，被视图层直接调用，不反向依赖上层
 ```
 
-`rules/engine/*` 不引用 `rules/src/app.js`，不读写 DOM 与文件，配置一律由调用方传参——这是 263 条用例能直接调用它们的前提。
+`rules/engine/*` 不引用 `rules/src/app.js`，不读写 DOM 与文件，配置一律由调用方传参——这是 266 条用例能直接调用它们的前提。
 
 ### 核心数据流
 
@@ -125,8 +126,9 @@ __pensionApp.clearPolicyOverrides();   // 回到基准规则
 | 全量（Bun，同一套文件） | `bun test rules/tests` |
 | 单个文件 | `node --test rules/tests/alert-presenter.test.js` |
 | 按用例名过滤 | `bun test -t "缺口"`（正则匹配用例标题，当前命中 24 条） |
-| 覆盖率（Node） | `node --test --experimental-test-coverage` |
+| 覆盖率（Node） | `node --test --test-concurrency=1 --experimental-test-coverage` |
 | 覆盖率（Bun） | `bun test --coverage rules/tests` |
+| 真实浏览器冒烟 | `node scripts/browser-smoke.mjs`（需本机 Chrome/Chromium） |
 
 两个运行器的口径差异要注意：
 
@@ -143,10 +145,11 @@ __pensionApp.clearPolicyOverrides();   // 回到基准规则
 `.github/workflows/test.yml` 现状逐项核对：
 
 - [x] **Bun 版本对齐**：`oven-sh/setup-bun@v2`，`bun-version: "1.4.4"`（与本地验证版本一致，升级需同步改此处与 TESTING.md 基线）
-- [x] **执行命令**：`bun test rules/tests`；同时保留 `test-node` 跑 `node --test "rules/tests/**/*.test.js"` 验证运行时无关性
+- [x] **执行命令**：`bun test rules/tests`；同时保留 `test-node` 跑 `node --test "rules/tests/**/*.test.js"` 验证运行时无关性；`browser-smoke` 跑 `node scripts/browser-smoke.mjs`
 - [x] **触发与并发**：`push` 全分支 + `pull_request`；`concurrency` 按 `workflow-ref` 分组、`cancel-in-progress: true`
-- [x] **权限与超时**：`permissions: contents: read`；`verify-config` 5 分钟、两个测试 job 各 10 分钟
+- [x] **权限与超时**：`permissions: contents: read`；`verify-config` 5 分钟、三个测试 job 各 10 分钟
 - [x] **测试发现守卫**：`verify-config` 数 `rules/tests/**/*.test.js` 数量，为 0 直接失败（挡"0 个用例却绿着通过"）
+- [x] **浏览器冒烟**：`browser-smoke` 用 headless Chrome 校验默认页面 3 行账本、合计 11944.27、门槛折叠区默认收起、autoSplit 隐藏
 - [ ] **本地预检**：推送前在根目录跑 `bun test rules/tests` 与 `node --test "rules/tests/**/*.test.js"` 双跑（人工步骤，CI 无法代替）
 
 ## 规则库现状

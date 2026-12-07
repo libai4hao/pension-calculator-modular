@@ -270,6 +270,38 @@
       "note": "接入 2026/27 财年全额周领 £241.30（按 52 周/年折算月均）；按满 35 年比例折算参考月额（不满 10 年作 0 参考）。"
     }
   },
+  "qualificationBasisByStrategy": {
+    "TWO_PILLAR_CN": {
+      "legalBasis": "《社会保险法》第十六条：累计缴费满 15 年可按月领取基本养老金。",
+      "exceptions": "国家已公布 2030 年起逐步提高最低缴费年限；本模型按 2026 年口径，未模拟过渡。",
+      "modelAssumption": "表中按城市分账判定；法定资格实际按全国累计缴费年限计算，城市分账只是测算假设。"
+    },
+    "US_SSA_2026": {
+      "legalBasis": "OASDI 退休金需 40 个 Social Security credits（约 10 年，每年最多 4 个）。",
+      "exceptions": "不足 40 个积分通常不具备退休金资格；提前/延迟领取按年龄系数调整。",
+      "modelAssumption": "AIME 按收入最高的 35 年计算；超过 35 年的低收入年份不计入。"
+    },
+    "UK_STATE_PENSION_2026": {
+      "legalBasis": "New State Pension 至少 10 个 qualifying years 才能领取。",
+      "exceptions": "满 35 年拿全额；不足 10 年通常为 0，可通过补缴/视同缴费补足。",
+      "modelAssumption": "按账本合格年数比例折算，不考虑补缴成本与可得性。"
+    },
+    "SG_CPF_2026": {
+      "legalBasis": "CPF LIFE 没有最低缴费年限门槛，有 CPF 缴存即可参加。",
+      "exceptions": "金额取决于退休存款档位（BRS/FRS/ERS）与领取年龄；不足档位按比例折算。",
+      "modelAssumption": "表中“无最低年限”指资格门槛，不是金额门槛；混档取缴费月数最多档位。"
+    },
+    "DE_POINTS_2026": {
+      "legalBasis": "法定养老金常规老年养老金等待期 5 年（SGB VI）。",
+      "exceptions": "长期工龄养老金另有 35 年等待期；提前退休可能扣减。",
+      "modelAssumption": "模型只按 5 年判门槛，按年度积分累计估算，不展开 35/45 年特殊路径。"
+    },
+    "JP_KOSEI_2026": {
+      "legalBasis": "老齢基礎年金受给资格一般需 10 年（120 月）缴费。",
+      "exceptions": "厚生年金以基础年金资格为前提；未缴足可申请任意加入/补缴。",
+      "modelAssumption": "模型按 10 年判门槛，且只估算報酬比例部分，不含基础年金定额部分。"
+    }
+  },
   "legalMinWorkingAgeByCountry": {
     "CN": 16,
     "SG": 13,

@@ -878,25 +878,16 @@ function escapeText(value) {
     .replace(/'/g, "&#39;");
 }
 
-/** 门槛的法定依据与例外说明：按制度去重，默认收起，避免挤压明细表。 */
-function qualificationBasisText(strategyId, minYears) {
+/** 门槛的法定依据与例外说明：文本来自 policies.json，按制度去重，默认收起。 */
+function qualificationBasisText(strategyId, minYears, policyConfig) {
   const years = Number(minYears);
-  switch (strategyId) {
-    case "TWO_PILLAR_CN":
-      return "《社会保险法》第十六条：累计缴费满 15 年可按月领取基本养老金；国家已公布 2030 年起逐步提高最低缴费年限，本模型按 2026 年口径、未模拟过渡。表中按城市分账判定，法定资格实际按全国累计缴费年限计算，城市分账只是测算假设。";
-    case "US_SSA_2026":
-      return "需 40 个 Social Security credits（约 10 年，每年最多 4 个）才具备退休金资格；模型按账本计入年限 ≥ 10 年判定。";
-    case "UK_STATE_PENSION_2026":
-      return "New State Pension 至少 10 个 qualifying years 才能领取，满 35 年拿全额；不足 10 年通常为 0。";
-    case "SG_CPF_2026":
-      return "CPF LIFE 没有最低缴费年限门槛，有 CPF 缴存即可参加；金额取决于退休存款档位（BRS/FRS/ERS），表中“无最低年限”指资格门槛，不是金额门槛。";
-    case "DE_POINTS_2026":
-      return "法定养老金常规老年养老金等待期 5 年（SGB VI）；长期工龄养老金另有 35 年等待期，模型只按 5 年判门槛。";
-    case "JP_KOSEI_2026":
-      return "老齢基礎年金受给资格一般需 10 年（120 月）缴费；厚生年金以基础年金资格为前提，模型按 10 年判门槛，且只估算報酬比例部分。";
-    default:
-      return years > 0 ? `按账本计入年限 ≥ ${years} 年判定。` : "该制度未设最低缴费年限门槛。";
+  const basis = policyConfig?.qualificationBasisByStrategy?.[strategyId];
+  if (basis) {
+    return [basis.legalBasis, basis.exceptions, basis.modelAssumption]
+      .filter((part) => typeof part === "string" && part.trim())
+      .join(" ");
   }
+  return years > 0 ? `按账本计入年限 ≥ ${years} 年判定。` : "该制度未设最低缴费年限门槛。";
 }
 
 function renderThresholdBasis(items) {
@@ -918,7 +909,7 @@ function renderThresholdBasis(items) {
     const title = Number.isFinite(minYears) && minYears > 0
       ? `${item.country} · 门槛 ${minYears} 年`
       : `${item.country} · 无最低年限`;
-    rows.push(`<li><strong>${escapeText(title)}</strong>：${qualificationBasisText(strategyId, minYears)}</li>`);
+    rows.push(`<li><strong>${escapeText(title)}</strong>：${escapeText(qualificationBasisText(strategyId, minYears, state.policyConfig))}</li>`);
   }
 
   box.innerHTML = rows.length
