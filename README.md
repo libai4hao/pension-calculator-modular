@@ -46,7 +46,7 @@ npx --yes serve . -l 8080
 │   │   └── alert-presenter.js     # 告警、协定卡片、对比差异的 HTML 渲染
 │   ├── src/
 │   │   └── app.js                 # 状态管理、事件绑定、DOM 渲染
-│   └── tests/                     # 13 个测试文件，共 250 条用例
+│   └── tests/                     # 13 个测试文件，共 251 条用例
 │       └── helpers/fixtures.js    # 共享夹具：配置加载、runPlan 默认参数、快照断言
 └── .github/workflows/test.yml     # CI：配置校验 → Node 与 Bun 双运行时跑同一套测试
 ```
@@ -66,7 +66,7 @@ npx --yes serve . -l 8080
    仅做状态与 DOM 绑定，不做制度计算；所有可复用 HTML 片段由 `alert-presenter.js` 产出。
 4. **测试与 CI**
    `node:test` 覆盖引擎计算、规则完整性、时间轴操作、协定评估、政策覆盖、对比与报告、渲染函数；CI 分三个 job：`verify-config` 校验 JSON 可解析并守卫 `rules/tests` 下确实存在 `*.test.js`（避免"路径变更导致 0 个用例却绿着通过"），`test-node` 用 Node 22 跑全量，`test-bun` 用 Bun 跑同一套测试验证运行时无关性。
-   覆盖率（`node --test --experimental-test-coverage`）：行 99.78%、分支 88.70%、函数 98.79%；`rules/src/app.js`（视图层）不在覆盖率内，因为测试不加载 DOM。
+   覆盖率（`node --test --experimental-test-coverage`）：行 99.78%、分支 88.58%、函数 98.79%；`rules/src/app.js`（视图层）不在覆盖率内，因为测试不加载 DOM。
 
 ### 模块依赖方向
 
@@ -81,7 +81,7 @@ app.js
 timeline-actions.js  ← 独立原语，被视图层直接调用，不反向依赖上层
 ```
 
-`rules/engine/*` 不引用 `rules/src/app.js`，不读写 DOM 与文件，配置一律由调用方传参——这是 250 条用例能直接调用它们的前提。
+`rules/engine/*` 不引用 `rules/src/app.js`，不读写 DOM 与文件，配置一律由调用方传参——这是 251 条用例能直接调用它们的前提。
 
 ### 核心数据流
 

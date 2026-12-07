@@ -244,6 +244,17 @@ test("空输入返回空账本", () => {
   assert.deepEqual(buildLedgers([], policyConfig), { ledgers: [], warnings: [] });
 });
 
+test("同城多段增长率不一致：取最早一段并告警", () => {
+  const segments = [
+    { id: "a", profileKey: "CN_SH_2026", startYear: 2020, endYear: 2022, monthlySalary: 10000, wageGrowthRate: 4 },
+    { id: "b", profileKey: "CN_SH_2026", startYear: 2023, endYear: 2025, monthlySalary: 12000, wageGrowthRate: 0 }
+  ];
+  const ledger = buildLedgers(segments, policyConfig).ledgers[0];
+
+  assert.equal(ledger.wageGrowthRate, 4);
+  assert.ok(ledger.warnings.some((warning) => warning.code === "GROWTH_RATE_CONFLICT"));
+});
+
 test("resolveProfileForYear：优先分段自己的档案，其次取最新，最后回退", () => {
   const custom = loadPolicyConfig();
   custom.profiles.CN_SH_2027 = {

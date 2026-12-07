@@ -347,6 +347,14 @@ export function buildLedgers(segments = [], policyConfig, options = {}) {
       }
     }
 
+    const growthRates = new Set(ledger.years.map((record) => Number(record.wageGrowthRate) || 0));
+    if (growthRates.size > 1) {
+      warnings.push({
+        code: "GROWTH_RATE_CONFLICT",
+        message: `同一账本混用了多个工资增长率（${[...growthRates].join(" / ")}%），社平序列取首段 ${ledger.years[0]?.wageGrowthRate ?? 0}%`
+      });
+    }
+
     ledgers.push({
       key: ledger.key,
       country: ledger.country,
