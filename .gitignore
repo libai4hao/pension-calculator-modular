@@ -1,0 +1,16 @@
+# OS / 编辑器
+Thumbs.db
+Desktop.ini
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# 运行时与测试产物
+node_modules/
+coverage/
+*.log
+
+# 本地环境
+.env
+.env.*

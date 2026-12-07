@@ -1,0 +1,73 @@
+name: Run Engine Tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+# 同一分支连续推送时取消上一次未跑完的运行，避免排队堆积
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# 只读仓库内容，不申请任何写权限
+permissions:
+  contents: read
+
+jobs:
+  # 配置与测试发现守卫：防止路径变更后"0 个用例却绿着通过"
+  verify-config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate rules JSON
+        run: |
+          node -e "const fs=require('node:fs');for (const f of ['rules/policies.json','rules/fx-defaults.json']) { JSON.parse(fs.readFileSync(f,'utf8')); console.log('OK', f); }"
+
+      - name: Ensure test files are discovered
+        run: |
+          node -e "const fs=require('node:fs');const files=fs.readdirSync('rules/tests',{recursive:true}).filter(f=>String(f).endsWith('.test.js'));if (files.length===0) { console.error('未发现任何 *.test.js，测试路径可能已变更'); process.exit(1); } console.log('discovered', files.length, 'test files');"
+
+  # Node 22 原生 node:test：项目原本依赖的运行时
+  test-node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run tests with node --test
+        run: node --test "rules/tests/**/*.test.js"
+
+  # Bun：验证"纯 ESM + 零依赖"在不同运行时下行为一致（引擎不绑定运行时）
+  test-bun:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          # 与本地验证过的版本对齐；升级时同步改这里与 TESTING.md 的基线描述
+          bun-version: "1.4.4"
+
+      - name: Print Bun version
+        run: bun --version
+
+      - name: Run tests with bun test
+        run: bun test rules/tests

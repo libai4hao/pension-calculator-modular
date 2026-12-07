@@ -1,0 +1,11 @@
+{
+  "baseCurrency": "CNY",
+  "ratesToCNY": {
+    "CNY": 1.0,
+    "SGD": 5.4,
+    "EUR": 7.8,
+    "USD": 7.2,
+    "JPY": 0.048,
+    "GBP": 9.2
+  }
+}

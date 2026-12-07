@@ -1,0 +1,277 @@
+{
+  "version": "2026.1",
+  "laborStartAgeBasis": "laborStartAge 为估算的「首次实际缴费年龄」，不是法定最低就业年龄：按各国离校年龄与升学结构（高中/中专 18、本科 22、双元制学徒 16-17）取 18–22 岁区间推算，仅用于「起算年早于劳动起始年」的合理性提示，不裁剪参保年限、不改变金额。当前取值 CN 20、SG 19、DE 17、US 19、JP 22、GB 18。法定最低就业年龄另存 legalMinWorkingAgeByCountry（CN 16、SG 13、DE 15、US 14、JP 15、GB 16，来源 ILO C138 / 各国劳动法），只作口径对照，不参与测算。这两个值都是估算/制度参考，个人实际首次缴费年请用方案级 laborStartAge 覆盖。",
+  "defaultLaborStartAge": 18,
+  "laborStartAgeByCountry": {
+    "CN": 20,
+    "SG": 19,
+    "DE": 17,
+    "US": 19,
+    "JP": 22,
+    "GB": 18
+  },
+  "divisorByRetireAge": {
+    "50": 195,
+    "51": 190,
+    "52": 185,
+    "53": 180,
+    "54": 175,
+    "55": 170,
+    "56": 164,
+    "57": 158,
+    "58": 152,
+    "59": 145,
+    "60": 139,
+    "61": 132,
+    "62": 125,
+    "63": 117,
+    "64": 109,
+    "65": 101
+  },
+  "profiles": {
+    "CN_SH_2026": {
+      "label": "中国上海 - 2026 年度职工养老规则",
+      "country": "CN",
+      "region": "中国 · 上海",
+      "regionGroup": "CN_SH",
+      "currency": "CNY",
+      "effectiveFromYear": 2026,
+      "effectiveToYear": 2026,
+      "strategyId": "TWO_PILLAR_CN",
+      "laborStartAge": 20,
+      "params": {
+        "baseWageMonthly": 12577,
+        "minBase": 7546,
+        "maxBase": 37731,
+        "personalAccountRate": 0.08,
+        "accountInterestRate": 0.03,
+        "accrualPerYear": 0.01
+      },
+      "note": "接入 2026.7 上海基数上下限 7,546–37,731 元与计发基数参考 12,577 元；记账利率 3% 为估算假设。"
+    },
+    "CN_BJ_2026": {
+      "label": "中国北京 - 2026 年度职工养老规则",
+      "country": "CN",
+      "region": "中国 · 北京",
+      "regionGroup": "CN_BJ",
+      "currency": "CNY",
+      "effectiveFromYear": 2026,
+      "effectiveToYear": 2026,
+      "strategyId": "TWO_PILLAR_CN",
+      "laborStartAge": 20,
+      "params": {
+        "baseWageMonthly": 12049,
+        "minBase": 7270,
+        "maxBase": 36348,
+        "personalAccountRate": 0.08,
+        "accountInterestRate": 0.03,
+        "accrualPerYear": 0.01
+      },
+      "note": "接入 2026.7 北京基数上下限 7,270–36,348 元与计发基数参考 12,049 元；记账利率 3% 为估算假设。"
+    },
+    "CN_GZ_2026": {
+      "label": "中国广州 - 2026 年度职工养老规则",
+      "country": "CN",
+      "region": "中国 · 广州",
+      "regionGroup": "CN_GZ",
+      "currency": "CNY",
+      "effectiveFromYear": 2026,
+      "effectiveToYear": 2026,
+      "strategyId": "TWO_PILLAR_CN",
+      "laborStartAge": 20,
+      "params": {
+        "baseWageMonthly": 9493,
+        "minBase": 5521,
+        "maxBase": 27603,
+        "personalAccountRate": 0.08,
+        "accountInterestRate": 0.03,
+        "accrualPerYear": 0.01
+      },
+      "note": "接入 2026 广东计发基数 9,493 元与 2026.7 起基数下限 5,521 元、上限 27,603 元；记账利率 3% 为估算假设。"
+    },
+    "CN_SZ_2026": {
+      "label": "中国深圳 - 2026 年度职工养老规则",
+      "country": "CN",
+      "region": "中国 · 深圳",
+      "regionGroup": "CN_SZ",
+      "currency": "CNY",
+      "effectiveFromYear": 2026,
+      "effectiveToYear": 2026,
+      "strategyId": "TWO_PILLAR_CN",
+      "laborStartAge": 20,
+      "params": {
+        "baseWageMonthly": 11293,
+        "minBase": 5521,
+        "maxBase": 27603,
+        "personalAccountRate": 0.08,
+        "accountInterestRate": 0.03,
+        "accrualPerYear": 0.01
+      },
+      "note": "接入 2026 深圳计发基数 11,293 元与 2026.7 起基数下限 5,521 元、上限 27,603 元；记账利率 3% 为估算假设。"
+    },
+    "SG_CPF_2026_FRS": {
+      "label": "新加坡 CPF - 2026 规则（FRS 档次参考）",
+      "country": "SG",
+      "region": "新加坡 · 全国",
+      "regionGroup": "SG",
+      "currency": "SGD",
+      "effectiveFromYear": 2026,
+      "effectiveToYear": 2026,
+      "strategyId": "SG_CPF_2026",
+      "laborStartAge": 19,
+      "params": {
+        "salaryCeilingMonthly": 8000,
+        "frs2026": 220400,
+        "brs2026": 110200,
+        "ers2026": 440800,
+        "targetRetirementSum": 220400,
+        "refPayoutAtFrs65": 1780,
+        "retirementPoolRatio": 0.35,
+        "deferralBonusPerYear": 0.06
+      },
+      "note": "接入 2026 月薪上限 S$8,000 与 FRS S$220,400（65岁起领参考约 S$1,780/月）；养老积累比例与延迟系数为估算参考。"
+    },
+    "SG_CPF_2026_BRS": {
+      "label": "新加坡 CPF 2026 基础退休存款档位（BRS）",
+      "country": "SG",
+      "region": "新加坡 CPF (2026 BRS)",
+      "regionGroup": "SG",
+      "currency": "SGD",
+      "effectiveFromYear": 2026,
+      "effectiveToYear": 2026,
+      "strategyId": "SG_CPF_2026",
+      "laborStartAge": 19,
+      "params": {
+        "salaryCeilingMonthly": 8000,
+        "frs2026": 220400,
+        "brs2026": 110200,
+        "ers2026": 440800,
+        "targetRetirementSum": 110200,
+        "refPayoutAtFrs65": 1780,
+        "retirementPoolRatio": 0.35,
+        "deferralBonusPerYear": 0.06
+      },
+      "note": "2026 年 BRS 为 S$110,200，适合已有符合条件房产、终身入息按半额 FRS 上限测算的场景。"
+    },
+    "SG_CPF_2026_ERS": {
+      "label": "新加坡 CPF 2026 强化退休存款档位（ERS）",
+      "country": "SG",
+      "region": "新加坡 CPF (2026 ERS)",
+      "regionGroup": "SG",
+      "currency": "SGD",
+      "effectiveFromYear": 2026,
+      "effectiveToYear": 2026,
+      "strategyId": "SG_CPF_2026",
+      "laborStartAge": 19,
+      "params": {
+        "salaryCeilingMonthly": 8000,
+        "frs2026": 220400,
+        "brs2026": 110200,
+        "ers2026": 440800,
+        "targetRetirementSum": 440800,
+        "refPayoutAtFrs65": 1780,
+        "retirementPoolRatio": 0.35,
+        "deferralBonusPerYear": 0.06
+      },
+      "note": "2026 年 ERS 为 S$440,800（FRS 的两倍），用于测算更高的终身入息上限。"
+    },
+    "DE_DRV_2026": {
+      "label": "德国法定养老金 - 2026.7 现值规则",
+      "country": "DE",
+      "region": "德国 · 联邦统一",
+      "regionGroup": "DE",
+      "currency": "EUR",
+      "effectiveFromYear": 2026,
+      "effectiveToYear": 2026,
+      "strategyId": "DE_POINTS_2026",
+      "laborStartAge": 17,
+      "params": {
+        "contributionRateTotal": 0.186,
+        "pointValueMonthly": 42.52,
+        "avgIncomeAnnual": 51948
+      },
+      "note": "接入 2026 年总缴费率 18.6% 与 2026.7 起养老金现值 42.52 欧元/积分；年均基准收入为示例参考值。"
+    },
+    "US_SSA_2026": {
+      "label": "美国 Social Security - 2026 规则",
+      "country": "US",
+      "region": "美国 · 联邦统一",
+      "regionGroup": "US",
+      "currency": "USD",
+      "effectiveFromYear": 2026,
+      "effectiveToYear": 2026,
+      "strategyId": "US_SSA_2026",
+      "laborStartAge": 19,
+      "params": {
+        "wageBaseCapAnnual": 184500,
+        "bendPoint1Monthly": 1286,
+        "bendPoint2Monthly": 7749,
+        "rateTier1": 0.9,
+        "rateTier2": 0.32,
+        "rateTier3": 0.15,
+        "fullRetirementAge": 67
+      },
+      "note": "接入 2026 社安应税工资上限 $184,500、弯曲点 $1,286 / $7,749 及 FRA 67 岁规则；多段跨国经历按本段累计月均收入估算 PIA。"
+    },
+    "JP_KOSEI_2026": {
+      "label": "日本厚生年金 - 2026（令和8年度）報酬比例规则",
+      "country": "JP",
+      "region": "日本 · 全国统一",
+      "regionGroup": "JP",
+      "currency": "JPY",
+      "effectiveFromYear": 2026,
+      "effectiveToYear": 2026,
+      "strategyId": "JP_KOSEI_2026",
+      "laborStartAge": 22,
+      "params": {
+        "standardRemunerationCapMonthly": 650000,
+        "contributionRateTotal": 0.183,
+        "benefitMultiplierPerThousand": 5.481
+      },
+      "note": "接入 2026 標準報酬月額上限 650,000 日元、保险费率 18.3% 与總報酬制給付乗率 5.481/1000；仅估算報酬比例部分月额，未含基礎年金。"
+    },
+    "JP_TOKYO_KOSEI_2026": {
+      "label": "东京厚生年金保险 - 2026（令和8年度）标准报酬档位",
+      "country": "JP",
+      "region": "日本 · 东京",
+      "regionGroup": "JP",
+      "currency": "JPY",
+      "effectiveFromYear": 2026,
+      "effectiveToYear": 2026,
+      "strategyId": "JP_KOSEI_2026",
+      "laborStartAge": 22,
+      "params": {
+        "standardRemunerationFloorMonthly": 88000,
+        "standardRemunerationCapMonthly": 650000,
+        "contributionRateTotal": 0.183,
+        "benefitMultiplierPerThousand": 5.481
+      },
+      "note": "2026 年度厚生年金费率 18.3%（劳使各 9.15%），标准报酬月额第 1 级 88,000 日元至第 32 级 650,000 日元；东京与全国执行同一费率与上限，仅地区标签不同。"
+    },
+    "UK_STATE_PENSION_2026": {
+      "label": "英国 New State Pension - 2026/27 财年规则",
+      "country": "GB",
+      "region": "英国 · 全国统一",
+      "regionGroup": "GB",
+      "currency": "GBP",
+      "effectiveFromYear": 2026,
+      "effectiveToYear": 2026,
+      "strategyId": "UK_STATE_PENSION_2026",
+      "laborStartAge": 18,
+      "params": {
+        "fullWeeklyAmount": 241.3,
+        "fullQualifyingYears": 35,
+        "minQualifyingYears": 10
+      },
+      "note": "接入 2026/27 财年全额周领 £241.30（按 52 周/年折算月均）；按满 35 年比例折算参考月额（不满 10 年作 0 参考）。"
+    }
+  },
+  "legalMinWorkingAgeByCountry": {
+    "CN": 16,
+    "SG": 13,
+    "DE": 15,
+    "US": 14,
+    "JP": 15,
+    "GB": 16
+  }
+}
