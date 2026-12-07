@@ -274,9 +274,8 @@ export function calculatePensionPlan({
 }
 
 /**
- * 账本模式（D1 阶段二，PR2）：每个账本只算一次。
- * CN/US 走 `ledger-strategies.js`；尚未迁移的制度回退到 legacy 逐段策略，
- * 这样默认方案（CN + SG + DE）在 ledger 模式下仍可运行，金额也与 legacy 一致。
+ * 账本模式（D1 阶段二）：每个账本只算一次。
+ * 六个制度均走 `ledger-strategies.js`；未注册策略直接报错，避免静默回退到逐段口径。
  */
 export function calculatePensionPlanWithLedgers({
   workingSegments = [],
