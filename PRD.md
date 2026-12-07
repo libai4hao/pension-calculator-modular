@@ -43,7 +43,7 @@
 
 - 按分段配置规则（`profileKey`）、起止年份、起始月薪、薪资增长率。
 - 全局设置：当前年龄、退休年龄、通胀率、展示币种、汇率。
-- 输出：账本/分段明细（原币种月额 + 折算月额）、名义月领合计、折现购买力、累计参保年限、距离退休年数。
+- 输出：账本/分段明细（原币种月额 + 折算月额、计入年限、门槛结论）、名义月领合计、折现购买力、累计参保年限、距离退休年数；明细下方提供“来源分段（只读）”展开区。
 - 已接入 12 条规则：中国上海/北京/广州/深圳 2026、新加坡 CPF 2026 三档（BRS/FRS/ERS）、德国 DRV 2026、美国 SSA 2026、日本厚生年金 2026（全国 + 东京档）、英国 New State Pension 2026。
 - 验收：给定输入的结果与单元测试锚点一致（默认方案 A = 17 年并集 / 逐段或逐账本合计 18 年 / 11944.27 CNY / 现值 6860.48）。
 
@@ -90,7 +90,7 @@
 
 ### 4.6 报告导出与导入恢复（已实现，含覆盖补丁回放）
 
-- 导出/复制 `pension-calculator-comparison-report.v2`（`schemaVersion: 2`）：含 schema、导出时间、当前方案、覆盖补丁 `policyOverrides`、规则库版本 `baseConfigVersion`、差异、A/B 各自设置/分段/指标/明细/告警/时间轴/协定。页面默认账本模式下 `plans[].items` 是账本行（带 `ledgerKey / regionGroup / sourceSegmentIds`），`plans[].segments` 仍是原始分段；报告暂未写 `engineMode`，消费方需按 `items[].ledgerKey` 是否存在推断口径。
+- 导出/复制 `pension-calculator-comparison-report.v2`（`schemaVersion: 2`）：含 schema、导出时间、当前方案、覆盖补丁 `policyOverrides`、规则库版本 `baseConfigVersion`、差异、A/B 各自设置/分段/指标/明细/告警/时间轴/协定。页面默认账本模式下 `plans[].items` 是账本行（带 `ledgerKey / regionGroup / sourceSegmentIds`），`plans[].segments` 仍是原始分段；`plans[].engineMode` 记录本次引擎（`legacy` / `ledger`）。
 - 复制到剪贴板带状态徽章（成功/失败）。
 - 导入支持单方案与完整对比报告恢复：报告含 `plans.A/B` 时同时恢复两套方案并按 `activePlanKey` 切换激活方案，页面导入已接入该路径。`activePlanKey` 缺失、为空或指向不存在的方案时统一回落到方案集合首个键（当前为 `A`），并保留全部方案。
 - `segments` 允许为空数组 `[]`：作为"空方案"合法导入，引擎按 0 年 0 元返回；`segments` 字段缺失或非数组仍报 `MISSING_REQUIRED_FIELDS`，避免把漏写字段当成空方案静默吞掉。
@@ -102,7 +102,7 @@
 
 ### 4.7 质量保障（已实现）
 
-- 13 个测试文件、261 条用例，覆盖计算、规则完整性（`strategyId` 已注册 + 生效区间 + 币种已登记）、时间轴纯函数、协定评估、政策覆盖、对比差异、报告导出、渲染函数。
+- 13 个测试文件、262 条用例，覆盖计算、规则完整性（`strategyId` 已注册 + 生效区间 + 币种已登记）、时间轴纯函数、协定评估、政策覆盖、对比差异、报告导出、渲染函数。
 - CI 三个 job：`verify-config`（校验规则 JSON 可解析 + 守卫测试文件确实被发现，防止路径变更后 0 用例仍绿灯）、`test-node`（Node 22 跑全量）、`test-bun`（Bun 跑同一套测试，验证运行时无关性）。
 
 ## 5. 非功能需求
@@ -111,7 +111,7 @@
 | --- | --- | --- |
 | 依赖 | 零外部运行时依赖，浏览器原生 ESM | 满足（无 `package.json`） |
 | 可审计 | 金额可回溯到规则参数与分段 | 满足（明细表 + 报告 `items`） |
-| 可测试 | 核心逻辑为纯函数 | 满足（261 条用例） |
+| 可测试 | 核心逻辑为纯函数 | 满足（262 条用例） |
 | 兼容性 | Node 22+、现代浏览器 | 满足 |
 | 性能 | 数十段经历内即时重算 | 满足（同步计算，无大数据量场景） |
 | 可访问性 | 表单可键盘操作、状态有文本表达 | 基本满足（关键控件与状态标签有 `aria-label`；时间轴定位会写入 `aria-live` 状态区并播报"已定位到第 N 段：地区 年份"，同时把焦点移到该段行内输入框；高亮本身仍是视觉效果） |
@@ -128,7 +128,7 @@
 
 1. ~~重叠年份去重（修 `totalYears`）~~ 已完成：`countUnionYears` 并集口径，保留 `totalYearsSum` 对照。
 2. ~~政策情景覆盖的可视化面板~~ 已完成：独立面板（档案/字段/模拟值 + 应用、清除、现行 vs 模拟对比），已应用项可逐条移除。
-3. **跨年经历按政策边界自动切分（仅 legacy 对照）**：`splitSegmentByPolicyEffectiveYears` 已实现，`autoSplitByPolicy` 默认 **false**；页面第 2 节复选框已标注为「legacy 对照」，账本模式下会被忽略，勾选不改变金额。legacy 路径仍会切分并截断连续缴费史——同一段 2020-2030 上海经历切分后月领 −18%——因此不再作为默认测算口径。
+3. **跨年经历按政策边界自动切分（仅 legacy 对照）**：`splitSegmentByPolicyEffectiveYears` 已实现，`autoSplitByPolicy` 默认 **false**；页面在 ledger 模式下隐藏该开关，避免无效控件。legacy 路径仍会切分并截断连续缴费史——同一段 2020-2030 上海经历切分后月领 −18%——因此不再作为默认测算口径。
 4. ~~时间轴检测改为区间两两比较~~ 已完成：扫描线式"已覆盖最远年份"检测，长段包裹短段可完整检出。
 5. ~~统一合并口径~~ 已完成：`evaluations` 复用 `matches[].eligibleByTotalization` 与 `combinedMinYears`。
 6. ~~报告携带覆盖补丁本身~~ 已完成：v2 报告写入 `policyOverrides` 深拷贝 + `baseConfigVersion`，导入回放并重算。

@@ -269,7 +269,8 @@ export function calculatePensionPlan({
     timelineIssues,
     totalization,
     birthYear,
-    laborStartAgeIssues
+    laborStartAgeIssues,
+    engineMode: "legacy"
   };
 }
 

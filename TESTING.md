@@ -123,7 +123,7 @@ HTML 断言三原则：
 | `laborStartAge` / `defaultLaborStartAge` / `laborStartAgeBasis` | `policies.json`（12 个 profile 全量显式配置） | `labor-start-age.test.js`、`comparison.test.js` |
 | `window.__pensionApp.{setPolicyOverrides,clearPolicyOverrides,getPolicyOverrides,getLastOverrideReport}` | `app.js`（页面侧覆盖入口，视图层不参与计算） | 浏览器手测，不在 Node 用例内 |
 | 覆盖面板 / 删除二次确认 / 撤销条 | `app.js`（`initOverridePanel`、`renderRemovedSegmentUndo`、`renderSegments` 内的两段式确认） | 浏览器手测：应用覆盖后摘要与「现行 vs 模拟」出现、删段后撤销条可复原、按钮 `aria-label` 非空 |
-| `#autoSplitToggle` / `#splitNote` | `app.js`（`state.autoSplitByPolicy` 传给 `calculatePensionPlan`；账本模式忽略该开关，legacy 对照下切分后子段多于原始段时提示序号口径） | 浏览器手测：账本模式勾选前后均为 11944.27；legacy 对照（`engineMode: "legacy"`）3 段拆 5 子段，11944.27 → 11714.58 |
+| `#autoSplitToggle` / `#autoSplitLabel` / `#splitNote` | `app.js`（`state.autoSplitByPolicy` 传给 `calculatePensionPlan`；页面 ledger 时隐藏该开关；legacy 对照下切分后子段多于原始段时提示序号口径） | 浏览器手测：账本模式不显示开关，勾选前后均 11944.27；legacy 直接调用时 3 段拆 5 子段，11944.27 → 11714.58 |
 | `#timelineStatus` | `app.js`（`focusSegmentRow` 写入“已定位到第 N 段：地区 年份”，容器为 `role="status"` + `aria-live="polite"` 的视觉隐藏元素） | 浏览器手测 / 屏幕阅读器：点“第 N 段”应播报一次且焦点落在该段行内输入框 |
 | `createDraftSegmentId({ uuid })` | `timeline-actions.js`（测试注入口：传 `null` 走 `draft-时间戳-随机串` 回退，传函数直接采用其返回值；缺省仍用 `crypto.randomUUID()`） | `timeline-actions.test.js` |
 
@@ -196,7 +196,7 @@ node --test --experimental-test-coverage
 bun test --coverage rules/tests
 ```
 
-当前基线：**261 条用例 / 13 个文件，Node 与 Bun 双跑全绿**；Node 覆盖率 行 99.80% / 分支 88.09% / 函数 98.97%，`rules/src/app.js` 因不加载 DOM 不在统计内。
+当前基线：**262 条用例 / 13 个文件，Node 与 Bun 双跑全绿**；Node 覆盖率 行 99.80% / 分支 88.50% / 函数 98.97%，`rules/src/app.js` 因不加载 DOM 不在统计内。
 
 CI 三个 job（`.github/workflows/test.yml`）：`verify-config` 校验规则 JSON 可解析并守卫测试文件数量、`test-node`、`test-bun`。工作流级配置了 `permissions: contents: read`（只读）、`concurrency` + `cancel-in-progress`（同分支连续推送时取消旧运行），每个 job 有 5–10 分钟超时；`bun-version` 钉在本地验证过的 `1.4.4`，升级时需同步改工作流与本节基线。无 `package.json`，故没有 `npm test` 之类的脚本别名可用。
 

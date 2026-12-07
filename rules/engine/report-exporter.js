@@ -24,8 +24,21 @@ function summarizeTotalization(totalization) {
 }
 
 function summarizePlanResult(plan = {}, result = {}) {
+  const items = Array.isArray(result?.items) ? result.items : [];
+  let engineMode = result?.engineMode;
+  if (!engineMode) {
+    engineMode = "legacy";
+    for (const item of items) {
+      if (item?.ledgerKey) {
+        engineMode = "ledger";
+        break;
+      }
+    }
+  }
+
   return {
     name: plan?.name || "",
+    engineMode,
     settings: plan?.settings && typeof plan.settings === "object" ? { ...plan.settings } : {},
     segments: Array.isArray(plan?.segments) ? plan.segments.map((s) => ({ ...s })) : [],
     metrics: {

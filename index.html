@@ -154,7 +154,7 @@
           <button id="recalcBtn" class="primary" type="button">重新计算</button>
         </div>
       </div>
-      <label class="option-line">
+      <label class="option-line" id="autoSplitLabel">
         <input id="autoSplitToggle" type="checkbox" aria-label="legacy 对照：跨年经历按政策生效年份自动切分后再测算" />
         legacy 对照：跨年经历按政策生效年份自动切分
         <span class="kpi-sub">账本模式按制度/城市合并、逐年在账本内取参数，已忽略此开关；仅切回 legacy 引擎时用于观察旧切分口径</span>
@@ -209,6 +209,7 @@
               <th>国家/地区</th>
               <th>政策阶段</th>
               <th>计入年限</th>
+              <th>门槛结论</th>
               <th>估算月养老金（原币种）</th>
               <th>折合汇总币种（名义月额）</th>
             </tr>
@@ -216,6 +217,7 @@
           <tbody id="breakdownBody"></tbody>
         </table>
         <div id="splitNote" class="meta-note" hidden></div>
+        <div id="ledgerSourceBox"></div>
       </div>
     </div>
   </div>

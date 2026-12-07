@@ -176,6 +176,9 @@ async function init() {
   }
 
   bindEvents();
+  // 页面固定 ledger，政策年切分开关不参与测算；隐藏避免成为无效控件
+  const autoSplitLabel = document.getElementById("autoSplitLabel");
+  if (autoSplitLabel && PAGE_ENGINE_MODE === "ledger") autoSplitLabel.hidden = true;
   syncFormFromPlan(getActivePlan());
   initOverridePanel();
   renderPlanTabs();
@@ -1147,7 +1150,18 @@ function recalculate() {
     `
     : "");
 
-  document.getElementById("breakdownBody").innerHTML = result.items.map((item) => `
+  document.getElementById("breakdownBody").innerHTML = result.items.map((item) => {
+    const qualification = item.qualification;
+    let qualificationText = "—";
+    if (qualification && Number(qualification.minYears) > 0) {
+      qualificationText = qualification.qualified
+        ? `达标（${qualification.minYears} 年）`
+        : `未达标（${qualification.minYears} 年）`;
+    } else if (qualification?.qualified) {
+      qualificationText = "达标";
+    }
+
+    return `
     <tr>
       <td>
         ${item.ledgerKey ? `${escapeText(item.region)}` : `第 ${item.index} 段`}
@@ -1156,10 +1170,12 @@ function recalculate() {
       <td>${item.ledgerKey ? `${escapeText(item.country ?? "")}${item.regionGroup && item.regionGroup !== item.country ? `<div class="muted">${escapeText(item.regionGroup)}</div>` : ""}` : escapeText(item.region)}</td>
       <td>${escapeText(item.policyLabel ?? "")}</td>
       <td>${item.years} 年</td>
+      <td>${qualificationText}</td>
       <td>${item.nativeMonthly.toFixed(2)} ${item.currency}</td>
       <td>${item.displayMonthly === null || item.displayMonthly === undefined ? '<span class="missing-rate">缺少汇率，未计入</span>' : `${item.displayMonthly.toFixed(2)} ${result.displayCurrency}`}</td>
     </tr>
-  `).join("");
+  `;
+  }).join("");
 
   // 账本模式下一个制度/城市只有一行，政策切分不再改变金额；旧逐段模式仍需提示序号错位
   const splitNote = document.getElementById("splitNote");
@@ -1175,6 +1191,30 @@ function recalculate() {
     } else {
       splitNote.hidden = true;
       splitNote.textContent = "";
+    }
+  }
+
+  const ledgerSourceBox = document.getElementById("ledgerSourceBox");
+  if (ledgerSourceBox) {
+    const ledgerItems = result.items.filter((item) => item.ledgerKey);
+    if (ledgerItems.length === 0) {
+      ledgerSourceBox.innerHTML = "";
+    } else {
+      const segmentById = new Map(
+        (result.workingSegments || []).map((segment, index) => [segment.id, { ...segment, order: index + 1 }])
+      );
+      const rows = ledgerItems.map((item) => {
+        const sources = (item.sourceSegmentIds || [])
+          .map((id) => segmentById.get(id))
+          .filter(Boolean);
+        const detail = sources.length
+          ? sources
+              .map((segment) => `第 ${segment.order} 段 ${segment.startYear}-${segment.endYear}（${segment.profileKey}）`)
+              .join("、")
+          : "—";
+        return `<li><strong>${escapeText(item.region)}</strong>：${escapeText(detail)}</li>`;
+      }).join("");
+      ledgerSourceBox.innerHTML = `<details class="meta-note"><summary>来源分段（只读）</summary><ul>${rows}</ul></details>`;
     }
   }
 }

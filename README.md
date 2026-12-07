@@ -46,7 +46,7 @@ npx --yes serve . -l 8080
 │   │   └── alert-presenter.js     # 告警、协定卡片、对比差异的 HTML 渲染
 │   ├── src/
 │   │   └── app.js                 # 状态管理、事件绑定、DOM 渲染
-│   └── tests/                     # 13 个测试文件，共 261 条用例
+│   └── tests/                     # 13 个测试文件，共 262 条用例
 │       └── helpers/fixtures.js    # 共享夹具：配置加载、runPlan 默认参数、快照断言
 └── .github/workflows/test.yml     # CI：配置校验 → Node 与 Bun 双运行时跑同一套测试
 ```
@@ -66,7 +66,7 @@ npx --yes serve . -l 8080
    仅做状态与 DOM 绑定，不做制度计算；所有可复用 HTML 片段由 `alert-presenter.js` 产出。
 4. **测试与 CI**
    `node:test` 覆盖引擎计算、规则完整性、时间轴操作、协定评估、政策覆盖、对比与报告、渲染函数；CI 分三个 job：`verify-config` 校验 JSON 可解析并守卫 `rules/tests` 下确实存在 `*.test.js`（避免"路径变更导致 0 个用例却绿着通过"），`test-node` 用 Node 22 跑全量，`test-bun` 用 Bun 跑同一套测试验证运行时无关性。
-   覆盖率（`node --test --experimental-test-coverage`）：行 99.80%、分支 88.09%、函数 98.97%；`rules/src/app.js`（视图层）不在覆盖率内，因为测试不加载 DOM。
+   覆盖率（`node --test --experimental-test-coverage`）：行 99.80%、分支 88.50%、函数 98.97%；`rules/src/app.js`（视图层）不在覆盖率内，因为测试不加载 DOM。
 
 ### 模块依赖方向
 
@@ -81,7 +81,7 @@ app.js
 timeline-actions.js  ← 独立原语，被视图层直接调用，不反向依赖上层
 ```
 
-`rules/engine/*` 不引用 `rules/src/app.js`，不读写 DOM 与文件，配置一律由调用方传参——这是 261 条用例能直接调用它们的前提。
+`rules/engine/*` 不引用 `rules/src/app.js`，不读写 DOM 与文件，配置一律由调用方传参——这是 262 条用例能直接调用它们的前提。
 
 ### 核心数据流
 
@@ -214,12 +214,12 @@ const { policyConfig } = applyPolicyOverrides(rawPolicyConfig, {
   policyOverrides,                        // 本次生效的覆盖补丁深拷贝，可直接回放
   diff: { sameDisplayCurrency, currencies, yearsDiff, yearsToRetireDiff, totalYearsDiff,
           nominalMonthlyDiff, presentValueMonthlyDiff, policyOverrides, summary, note },
-  plans: { A: { name, settings, segments, metrics, items, warnings, timelineIssues, totalization }, B: {...} } }
+  plans: { A: { name, engineMode, settings, segments, metrics, items, warnings, timelineIssues, totalization }, B: {...} } }
 ```
 
 导入侧只校验 `schema` 前缀与核心结构，遇到未知扩展字段忽略而不中断。v1 报告仍可导入（补丁为空、版本回落为 1），导入 v2 会先把 `policyOverrides` 恢复到当前情景再重算，并与 `baseConfigVersion` 比对——规则库版本与本机不一致时给出提示而不是静默套用旧口径。
 
-页面默认走账本模式，因此 `plans[].items` 是**账本行**（带 `ledgerKey / regionGroup / sourceSegmentIds`），不是逐段行；`plans[].segments` 仍是用户输入的经历分段。legacy 对照模式下 `items` 才是逐段行。报告暂未写入 `engineMode` 字段，消费方只能从 `items[].ledgerKey` 是否存在推断口径。
+页面默认走账本模式，因此 `plans[].items` 是**账本行**（带 `ledgerKey / regionGroup / sourceSegmentIds`），不是逐段行；`plans[].segments` 仍是用户输入的经历分段。legacy 对照模式下 `items` 才是逐段行。`plans[].engineMode` 记录本次使用的引擎（`legacy` / `ledger`）；旧报告缺该字段时，导入端不依赖它。
 
 导入提供两种入口（`rules/engine/plan-importer.js`）：
 
@@ -237,15 +237,15 @@ const { policyConfig } = applyPolicyOverrides(rawPolicyConfig, {
 - **协定合并资格单一聚合源**：`evaluateTotalization` 先算协定级 `matches[].eligibleByTotalization`，单国评估的 `canTotalize / qualified` 直接复用它，`combinedMinYears` 一并下放到 `evaluations[]`。此前网格按本国独立门槛、卡片按协定合计门槛，会出现"网格达标 / 卡片未达标"的相反结论。
 - **单国独立门槛仍是参考值**：legacy 的 `standaloneMinYears` 来自协定表参考门槛（缺省 10 年），未接入各国法定最低缴费年限；ledger 模式已按 profile 的 `params.minQualifyingYears` 逐账本判定（CN 四城为 15 年），页面明细按城市一行、单国评估网格显示各城达标状态；门槛的法定依据与例外情形尚未在界面展开说明。`exemption_only` / `no_totalization` 协定恒不合并年限。
 - **页面汇率只走一个入口**：`readFxRateFromForm` 按"输入框 → `state.fxConfig`（`fx-defaults.json`）→ 内置兜底"取值；引擎侧缺汇率或汇率为 0/负数/NaN 时该段不计入合计并告警（`displayMonthly: null`），不再静默按 1:1 折算。
-- **政策边界切分仅保留为 legacy 对照**：`splitSegmentByPolicyEffectiveYears` / `partitionSegmentsByPolicyBoundaries` 已实现，`calculatePensionPlan` 的 `autoSplitByPolicy` 默认 **false**。legacy 路径仍会切分，而策略按段独立累计工资增长与记账复利，切分等同截断连续缴费史——同一段 2020-2030 上海经历，切分后月领从 4,656.75 降到 3,806.57（−18%）。账本模式按年累计、逐年在账本内取参数，已忽略这个开关；页面第 2 节的复选框已标注为「legacy 对照」，勾选不会改变账本金额。两层默认值刻意不同：底层 `partitionSegmentsByPolicyBoundaries` 的 `autoSplitByPolicy` 默认 **true**（它的存在意义就是切分），需要只归一化时显式传 `false`；上层测算入口默认 **false**。
+- **政策边界切分仅保留为 legacy 对照**：`splitSegmentByPolicyEffectiveYears` / `partitionSegmentsByPolicyBoundaries` 已实现，`calculatePensionPlan` 的 `autoSplitByPolicy` 默认 **false**。legacy 路径仍会切分，而策略按段独立累计工资增长与记账复利，切分等同截断连续缴费史——同一段 2020-2030 上海经历，切分后月领从 4,656.75 降到 3,806.57（−18%）。账本模式按年累计、逐年在账本内取参数，已忽略这个开关；页面在 ledger 模式下隐藏该开关，避免无效控件。两层默认值刻意不同：底层 `partitionSegmentsByPolicyBoundaries` 的 `autoSplitByPolicy` 默认 **true**（它的存在意义就是切分），需要只归一化时显式传 `false`；上层测算入口默认 **false**。
 - **`JP_TOKYO_KOSEI_2026` 与全国版参数相同**：厚生年金全国统一费率与上限，两者目前仅地区标签不同。
 - **删除分段为两段式确认 + 可撤销**：第一次点「删除」只把按钮变成「确认删除？」（深红态，4 秒后自动复原），再点才真正删除；删除后列表上方出现撤销条（`#segmentUndoBox`），点「撤销删除」按原索引插回。切换方案时不显示撤销条。未用 `window.confirm`——它在自动化/无头环境会被直接 dismiss，点击静默失效且无法验证。
 - **`SG-IN` 协定规则存在但界面不可达**：缺 `IN_*_2026` 规则档案与 INR 汇率，只能靠引擎侧手写调用触发；已登记到 PRD Roadmap 第 9 项。
-- 仓库无 `package.json`、无 git 版本库，`node --test` 依赖 Node 22 内置能力。
+- 仓库无 `package.json`，`node --test` 依赖 Node 22 内置能力；已初始化 git（`main`），暂无远端。
 
 ## 后续方向
 
-1. 让策略层支持跨段接续累计（工资增长起点与个人账户余额在子段间传递），之后才能把 `autoSplitByPolicy` 默认改成开启（现在默认 false，页面开关默认不勾，见「已知限制」）。
+1. legacy 清理：账本模式已支持跨段连续累计，`autoSplitByPolicy` 不再参与测算；下一大版本删除 legacy 分支与该开关。
 2. 规则库与过渡期参数扩展（分阶段爬坡、领取年龄调整系数）。
 3. `laborStartAge` 的估算值（CN 20 / SG 19 / DE 17 / US 19 / JP 22 / GB 18）仍缺权威公开统计支撑，若拿到 OECD / 各国社保机构的「首次缴费年龄」口径，可替换 `laborStartAgeByCountry` 与 12 个 profile 的取值，换算逻辑无需改动。
 

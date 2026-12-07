@@ -8,7 +8,7 @@ import { policyConfig, fxConfig } from "./helpers/fixtures.js";
 
 
 
-function calc(plan) {
+function calc(plan, overrides = {}) {
   return calculatePensionPlan({
     segments: plan.segments,
     policyConfig,
@@ -16,7 +16,8 @@ function calc(plan) {
     retireAge: plan.settings.retireAge,
     inflationRatePercent: plan.settings.inflationRate,
     displayCurrency: plan.settings.displayCurrency,
-    ratesToCNY: fxConfig.ratesToCNY
+    ratesToCNY: fxConfig.ratesToCNY,
+    ...overrides
   });
 }
 
@@ -57,6 +58,7 @@ test("对比报告生成：应包含 schema、diff 与各方案完整 metrics、
   assert.equal(report.activePlanKey, "B");
   assert.equal(report.diff.sameDisplayCurrency, true);
   assert.equal(report.plans.A.name, "方案 A（纯国内）");
+  assert.equal(report.plans.A.engineMode, "legacy");
   assert.equal(report.plans.B.segments.length, 2);
   assert.equal(report.plans.A.metrics.totalYears, 7);
   assert.equal(report.plans.B.metrics.totalYears, 11);
@@ -64,6 +66,28 @@ test("对比报告生成：应包含 schema、diff 与各方案完整 metrics、
   assert.ok(report.plans.B.totalization.matches.some((m) => m.agreementId === "US-GB"));
   assert.ok(report.plans.B.warnings.length >= 1);
   assert.equal(report.plans.B.items.length, 2);
+});
+
+test("账本模式报告记录 engineMode 与账本 items", () => {
+  const plan = {
+    name: "账本方案",
+    settings: { currentAge: 35, retireAge: 63, inflationRate: 2, displayCurrency: "CNY" },
+    segments: [
+      { id: "a-1", profileKey: "CN_SH_2026", startYear: 2020, endYear: 2026, monthlySalary: 18000, wageGrowthRate: 4 }
+    ]
+  };
+  const result = calc(plan, { engineMode: "ledger" });
+  const report = buildComparisonReport({ planA: plan, resultA: result });
+
+  assert.equal(report.plans.A.engineMode, "ledger");
+  assert.equal(report.plans.A.items.length, 1);
+  assert.ok(report.plans.A.items[0].ledgerKey, "账本模式的 items 应带 ledgerKey");
+
+  const inferred = buildComparisonReport({
+    planA: plan,
+    resultA: { ...result, engineMode: undefined }
+  });
+  assert.equal(inferred.plans.A.engineMode, "ledger", "缺少 engineMode 时应按 ledgerKey 回推");
 });
 
 test("对比报告序列化：输出应为合法 JSON 字符串且与 buildComparisonReport 等价", () => {
