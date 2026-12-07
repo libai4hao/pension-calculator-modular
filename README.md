@@ -235,7 +235,7 @@ const { policyConfig } = applyPolicyOverrides(rawPolicyConfig, {
 - **`totalYears` 按年份并集去重**：重叠/包含的分段只计一次（`countUnionYears`），跨年并行参保不会把同一年算两遍。同时返回 `totalYearsSum`（逐段相加）用于对照；跨国并行且两国各自记一年时，两个数字会不同。页面两个都展示：主数字是 `totalYears`（年份并集，参与合计），副行小字是 `totalYearsSum`（逐段合计），两者不等时补一句「有重叠年份，未重复计入合计」，避免用户以为其中一个算错。
 - **时间轴检测为扫描线实现**：`detectTimelineIssues` 维护"已覆盖最远年份"，长段包住多个短段时能报出全部重叠，并按最远覆盖段计算真实缺口（不再出现内嵌短段造成的假缺口）。配对只给出"最远覆盖段 × 当前段"，不对重叠区间做合并渲染。
 - **协定合并资格单一聚合源**：`evaluateTotalization` 先算协定级 `matches[].eligibleByTotalization`，单国评估的 `canTotalize / qualified` 直接复用它，`combinedMinYears` 一并下放到 `evaluations[]`。此前网格按本国独立门槛、卡片按协定合计门槛，会出现"网格达标 / 卡片未达标"的相反结论。
-- **单国独立门槛仍是参考值**：legacy 的 `standaloneMinYears` 来自协定表参考门槛（缺省 10 年），未接入各国法定最低缴费年限；ledger 模式已按 profile 的 `params.minQualifyingYears` 逐账本判定（CN 四城为 15 年），页面明细按城市一行、单国评估网格显示各城达标状态；门槛的法定依据与例外情形尚未在界面展开说明。`exemption_only` / `no_totalization` 协定恒不合并年限。
+- **单国独立门槛仍是参考值**：legacy 的 `standaloneMinYears` 来自协定表参考门槛（缺省 10 年），未接入各国法定最低缴费年限；ledger 模式已按 profile 的 `params.minQualifyingYears` 逐账本判定（CN 四城为 15 年），页面明细按城市一行、单国评估网格显示各城达标状态；门槛的法定依据与例外情形已在明细表下以“门槛依据与例外（参考）”折叠区展示，默认收起、可展开。`exemption_only` / `no_totalization` 协定恒不合并年限。
 - **页面汇率只走一个入口**：`readFxRateFromForm` 按"输入框 → `state.fxConfig`（`fx-defaults.json`）→ 内置兜底"取值；引擎侧缺汇率或汇率为 0/负数/NaN 时该段不计入合计并告警（`displayMonthly: null`），不再静默按 1:1 折算。
 - **政策边界切分仅保留为 legacy 对照**：`splitSegmentByPolicyEffectiveYears` / `partitionSegmentsByPolicyBoundaries` 已实现，`calculatePensionPlan` 的 `autoSplitByPolicy` 默认 **false**。legacy 路径仍会切分，而策略按段独立累计工资增长与记账复利，切分等同截断连续缴费史——同一段 2020-2030 上海经历，切分后月领从 4,656.75 降到 3,806.57（−18%）。账本模式按年累计、逐年在账本内取参数，已忽略这个开关；页面在 ledger 模式下隐藏该开关，避免无效控件。两层默认值刻意不同：底层 `partitionSegmentsByPolicyBoundaries` 的 `autoSplitByPolicy` 默认 **true**（它的存在意义就是切分），需要只归一化时显式传 `false`；上层测算入口默认 **false**。
 - **`JP_TOKYO_KOSEI_2026` 与全国版参数相同**：厚生年金全国统一费率与上限，两者目前仅地区标签不同。
@@ -245,7 +245,7 @@ const { policyConfig } = applyPolicyOverrides(rawPolicyConfig, {
 
 ## 后续方向
 
-1. legacy 清理：账本模式已支持跨段连续累计，`autoSplitByPolicy` 不再参与测算；下一大版本删除 legacy 分支与该开关。
+1. legacy 清理：账本模式已支持跨段连续累计，`autoSplitByPolicy` 不再参与测算；按 2026-12-07 决定先保留隐藏的 legacy 分支与开关，暂不设删除时点。
 2. 规则库与过渡期参数扩展（分阶段爬坡、领取年龄调整系数）。
 3. `laborStartAge` 的估算值（CN 20 / SG 19 / DE 17 / US 19 / JP 22 / GB 18）仍缺权威公开统计支撑，若拿到 OECD / 各国社保机构的「首次缴费年龄」口径，可替换 `laborStartAgeByCountry` 与 12 个 profile 的取值，换算逻辑无需改动。
 
